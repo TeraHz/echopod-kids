@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "core/i18n.h"
+#include "core/resident.h"
 #include "core/string_builder.h"
 #include "core/utf8.h"
 #include "hal/audio.h"
@@ -47,24 +48,26 @@ typedef struct HintLines {
     StringId second;
 } HintLines;
 
-static const HintLines PICK_LINES = {STR_SETTINGS_EQ_PICK_LINE_1, STR_SETTINGS_EQ_PICK_LINE_2};
-static const HintLines EDIT_LINES = {STR_SETTINGS_EQ_EDIT_LINE_1, STR_SETTINGS_EQ_EDIT_LINE_2};
-static const HintLines BYPASS_LINES = {STR_SETTINGS_EQ_BYPASS_LINE_1,
-                                       STR_SETTINGS_EQ_BYPASS_LINE_2};
+ECHO_RESIDENT static const HintLines PICK_LINES = {STR_SETTINGS_EQ_PICK_LINE_1,
+                                                   STR_SETTINGS_EQ_PICK_LINE_2};
+ECHO_RESIDENT static const HintLines EDIT_LINES = {STR_SETTINGS_EQ_EDIT_LINE_1,
+                                                   STR_SETTINGS_EQ_EDIT_LINE_2};
+ECHO_RESIDENT static const HintLines BYPASS_LINES = {STR_SETTINGS_EQ_BYPASS_LINE_1,
+                                                     STR_SETTINGS_EQ_BYPASS_LINE_2};
 
-static const StringId PRESET_NAMES[EQUALIZER_PRESET_FILE] = {STR_OFF,
-                                                             STR_SETTINGS_EQ_RETRO,
-                                                             STR_SETTINGS_EQ_BASS,
-                                                             STR_SETTINGS_EQ_HEAVY,
-                                                             STR_SETTINGS_EQ_POP,
-                                                             STR_SETTINGS_EQ_JAZZ,
-                                                             STR_SETTINGS_EQ_UNIQUE,
-                                                             STR_SETTINGS_EQ_CUSTOM};
-static const char *const BAND_LABELS[EQUALIZER_CUSTOM_BANDS] = {"63",   "160",  "400", "1k",
-                                                                "2.5k", "6.3k", "16k"};
-static const char *const BAND_NAMES[EQUALIZER_CUSTOM_BANDS] = {
+ECHO_RESIDENT static const StringId PRESET_NAMES[EQUALIZER_PRESET_FILE] = {STR_OFF,
+                                                                           STR_SETTINGS_EQ_RETRO,
+                                                                           STR_SETTINGS_EQ_BASS,
+                                                                           STR_SETTINGS_EQ_HEAVY,
+                                                                           STR_SETTINGS_EQ_POP,
+                                                                           STR_SETTINGS_EQ_JAZZ,
+                                                                           STR_SETTINGS_EQ_UNIQUE,
+                                                                           STR_SETTINGS_EQ_CUSTOM};
+ECHO_RESIDENT static const char *const BAND_LABELS[EQUALIZER_CUSTOM_BANDS] = {
+    "63", "160", "400", "1k", "2.5k", "6.3k", "16k"};
+ECHO_RESIDENT static const char *const BAND_NAMES[EQUALIZER_CUSTOM_BANDS] = {
     "63 Hz", "160 Hz", "400 Hz", "1 kHz", "2.5 kHz", "6.3 kHz", "16 kHz"};
-static const char CHECK_MARK[] = "\xE2\x9C\x93";
+ECHO_RESIDENT static const char CHECK_MARK[] = "\xE2\x9C\x93";
 
 const char *equalizer_screen_preset_name(EqualizerPreset preset)
 {
@@ -197,7 +200,7 @@ typedef struct ProblemText {
     uint16_t text;
 } ProblemText;
 
-static const ProblemText PROBLEM_TEXTS[] = {
+ECHO_RESIDENT static const ProblemText PROBLEM_TEXTS[] = {
     {EQUALIZER_TEXT_TOO_LARGE, 0, STR_SETTINGS_EQ_FILE_TOO_BIG},
     {EQUALIZER_TEXT_EMPTY, 0, STR_SETTINGS_EQ_FILE_EMPTY},
     {EQUALIZER_TEXT_TOO_MANY_FILTERS, 0, STR_SETTINGS_EQ_TOO_MANY},

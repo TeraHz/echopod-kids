@@ -5,7 +5,7 @@
 #include "core/hash.h"
 
 enum {
-    VERSION = 11,
+    VERSION = 12,
     FIRST_VERSION = 1,
     AUTO_OFF_VERSION = 2,
     USB_MODE_VERSION = 3,
@@ -17,6 +17,7 @@ enum {
     WIDE_VERSION = 9,
     HOME_MENU_VERSION = 10,
     EXPANDED_VERSION = 11,
+    VOLUME_LIMIT_VERSION = 12,
     FILTER_SHIFT = 5,
     BALANCE_MASK = 0x1F,
     MAGIC_SIZE = 4,
@@ -81,7 +82,8 @@ static const uint8_t OPTION_COUNTS[SETTINGS_OPTION_COUNT] = {
     [OPTION_REPLAY_GAIN] = REPLAY_GAIN_COUNT,
     [OPTION_PLAY_MODE_ICONS] = 2,
     [OPTION_MUSIC_MENU] = EVERY_BYTE_VALUE,
-    [OPTION_MUSIC_MENU_EXTRA] = 2};
+    [OPTION_MUSIC_MENU_EXTRA] = 2,
+    [OPTION_VOLUME_LIMIT] = VOLUME_LIMIT_COUNT};
 
 _Static_assert(OPTIONS_FIELD + SETTINGS_OPTION_COUNT <= CHECKSUM_FIELD,
                "the options must fit the file");
@@ -89,7 +91,7 @@ _Static_assert(V8_CHECKSUM_FIELD + 4 == SETTINGS_V8_FILE_SIZE, "version 8 files 
 
 Settings settings_defaults(void)
 {
-    return (Settings){
+    Settings defaults = {
         .brightness = DEFAULT_BRIGHTNESS,
         .screen_timeout = DEFAULT_TIMEOUT_OPTION,
         .gain = GAIN_LOW,
@@ -106,6 +108,20 @@ Settings settings_defaults(void)
         .filter = 0,
         .balance = SETTINGS_BALANCE_CENTER,
     };
+    defaults.options[OPTION_ROCKER] = ROCKER_SKIP_VOLUME;
+    defaults.options[OPTION_USB_PROMPT] = USB_PROMPT_OFF;
+    defaults.options[OPTION_VOLUME_LIMIT] = VOLUME_LIMIT_DEFAULT;
+    return defaults;
+}
+
+uint8_t settings_volume_limit(const Settings *settings)
+{
+    uint8_t option =
+        settings != NULL ? settings->options[OPTION_VOLUME_LIMIT] : VOLUME_LIMIT_DEFAULT;
+    if (option >= VOLUME_LIMIT_COUNT) {
+        option = VOLUME_LIMIT_DEFAULT;
+    }
+    return (uint8_t)(VOLUME_LIMIT_MIN + option * VOLUME_LIMIT_STEP);
 }
 
 uint32_t settings_timeout_option_seconds(int option)
@@ -172,20 +188,18 @@ uint16_t settings_option_count(SettingOption option)
     return option < SETTINGS_OPTION_COUNT ? (uint16_t)(highest_value((int)option) + 1u) : 0;
 }
 
-static int checksum_field_of(uint8_t version)
-{
-    return version < OPTIONS_VERSION ? OLD_CHECKSUM_FIELD
-           : version < WIDE_VERSION  ? V8_CHECKSUM_FIELD
-           : version < EXPANDED_VERSION ? CHECKSUM_FIELD - 2
-                                        : CHECKSUM_FIELD;
-}
-
 static int option_count_of(uint8_t version)
 {
-    return version < OPTIONS_VERSION ? 0
-           : version < WIDE_VERSION  ? V8_OPTION_COUNT
-           : version < EXPANDED_VERSION ? SETTINGS_OPTION_COUNT - 2
-                                        : SETTINGS_OPTION_COUNT;
+    return version < OPTIONS_VERSION        ? 0
+           : version < WIDE_VERSION         ? V8_OPTION_COUNT
+           : version < EXPANDED_VERSION     ? SETTINGS_OPTION_COUNT - 3
+           : version < VOLUME_LIMIT_VERSION ? SETTINGS_OPTION_COUNT - 1
+                                            : SETTINGS_OPTION_COUNT;
+}
+
+static int checksum_field_of(uint8_t version)
+{
+    return OPTIONS_FIELD + option_count_of(version);
 }
 
 static uint32_t checksum_of(const uint8_t *bytes)
@@ -312,6 +326,9 @@ bool settings_decode(const uint8_t *bytes, uint32_t length, Settings *settings)
     }
     if (bytes[VERSION_FIELD] < HOME_MENU_VERSION) {
         settings->options[OPTION_HOME_MENU] = 0;
+    }
+    if (bytes[VERSION_FIELD] < VOLUME_LIMIT_VERSION) {
+        settings->options[OPTION_VOLUME_LIMIT] = VOLUME_LIMIT_DEFAULT;
     }
     return true;
 }

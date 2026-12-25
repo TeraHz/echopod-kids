@@ -71,6 +71,7 @@ typedef struct NowPlayingFrame {
     uint32_t now_ms;
     uint32_t text_ms;
     uint32_t lyric_ms;
+    uint32_t lyric_span_ms;
     uint32_t shown_ms;
     uint32_t tick;
     NowPlayingFeedback feedback;

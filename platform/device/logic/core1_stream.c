@@ -13,7 +13,8 @@ enum {
     OGG_OUTPUT_BITS = 16,
     OPUS_FRAME_SAMPLES = 960,
     EQUALIZED_BITS = 24,
-    MILLISECONDS_PER_SECOND = 1000
+    MILLISECONDS_PER_SECOND = 1000,
+    FLAC_RESYNC_RETRIES = 4
 };
 
 static void publish(void)
@@ -41,32 +42,48 @@ static void use_banks(Core1Flac *flac, uint32_t max_block)
     }
 }
 
+static bool read_ring(void *context, uint32_t offset, void *buffer, uint32_t length);
+
 static void start_flac(void *context, FlacInput input, FlacInfo info, uint32_t first_sample,
                        const bool *starved)
 {
     Core1Flac *flac = context;
     (void)first_sample;
-    flac->starved = starved;
+    union {
+        const bool *readonly;
+        bool *writable;
+    } flag = {.readonly = starved};
+    flac->starved = flag.writable;
+    flac->ring_full =
+        input.read == read_ring ? &((const Core1Stream *)input.context)->ring_full : NULL;
+    flac->resync_end = 0;
+    flac->retries = 0;
     use_banks(flac, info.max_block);
     flac_start(flac->decoder, input, info);
 }
 
-static Core1DecodeResult decode_flac(void *context, Core1Block *block)
+static bool flac_ring_full(const Core1Flac *flac)
 {
-    Core1Flac *flac = context;
+    return flac->ring_full != NULL && *flac->ring_full;
+}
+
+static void clear_flac_starved(Core1Flac *flac)
+{
+    if (flac->starved != NULL) {
+        *flac->starved = false;
+    }
+}
+
+static bool flac_starved(const Core1Flac *flac)
+{
+    return flac->starved != NULL && *flac->starved;
+}
+
+static Core1DecodeResult emit_flac_block(Core1Flac *flac, Core1Block *block)
+{
     FlacDecoder *decoder = flac->decoder;
-    uint32_t frame_start = flac_position(decoder);
-    FlacResult result = flac_decode_frame(decoder);
-    if (*flac->starved) {
-        flac_rewind(decoder, frame_start);
-        return CORE1_STARVED;
-    }
-    if (result == FLAC_END) {
-        return CORE1_FINISHED;
-    }
-    if (result != FLAC_OK) {
-        return CORE1_FAILED;
-    }
+    flac->resync_end = 0;
+    flac->retries = 0;
     for (int channel = 0; channel < FLAC_MAX_CHANNELS; channel++) {
         block->channels[channel] =
             flac_channel(decoder, channel < decoder->info.channels ? channel : 0);
@@ -77,9 +94,96 @@ static Core1DecodeResult decode_flac(void *context, Core1Block *block)
     return CORE1_DECODED;
 }
 
+static Core1DecodeResult resync_flac(Core1Flac *flac, Core1Block *block)
+{
+    FlacDecoder *decoder = flac->decoder;
+    while (flac->retries < FLAC_RESYNC_RETRIES) {
+        uint32_t cursor = flac_position(decoder);
+        if (flac->resync_end < 2 || cursor >= flac->resync_end - 1) {
+            break;
+        }
+        clear_flac_starved(flac);
+        uint32_t scanned = cursor;
+        if (!flac_resync(decoder, cursor, flac->resync_end - cursor, &scanned)) {
+            if (flac_starved(flac) && (scanned > cursor || !flac_ring_full(flac))) {
+                flac_rewind(decoder, scanned);
+                block->position = scanned;
+                return CORE1_STARVED;
+            }
+            break;
+        }
+        uint32_t found = flac_position(decoder);
+        block->position = found;
+        clear_flac_starved(flac);
+        FlacResult result = flac_decode_frame(decoder);
+        if (flac_starved(flac)) {
+            if (!flac_ring_full(flac) || found > cursor) {
+                flac_rewind(decoder, found);
+                block->position = found;
+                return CORE1_STARVED;
+            }
+            result = FLAC_ERROR;
+        }
+        if (result == FLAC_OK) {
+            return emit_flac_block(flac, block);
+        }
+        if (result == FLAC_END) {
+            flac->resync_end = 0;
+            flac->retries = 0;
+            return CORE1_FINISHED;
+        }
+        flac->retries++;
+        if (flac->resync_end <= 2 || found >= flac->resync_end - 2) {
+            break;
+        }
+        flac_rewind(decoder, found + 2);
+        block->position = found + 2;
+    }
+    flac->resync_end = 0;
+    flac->retries = 0;
+    return CORE1_FAILED;
+}
+
+static Core1DecodeResult decode_flac(void *context, Core1Block *block)
+{
+    Core1Flac *flac = context;
+    FlacDecoder *decoder = flac->decoder;
+    if (flac->resync_end > 0) {
+        return resync_flac(flac, block);
+    }
+    uint32_t frame_start = flac_position(decoder);
+    FlacResult result = flac_decode_frame(decoder);
+    if (flac_starved(flac)) {
+        if (!flac_ring_full(flac)) {
+            flac_rewind(decoder, frame_start);
+            return CORE1_STARVED;
+        }
+        result = FLAC_ERROR;
+    }
+    if (result == FLAC_OK) {
+        return emit_flac_block(flac, block);
+    }
+    if (result == FLAC_END) {
+        return CORE1_FINISHED;
+    }
+    if (result != FLAC_ERROR) {
+        return CORE1_FAILED;
+    }
+    uint32_t size = decoder->bits.input.size;
+    if (size <= 2 || frame_start >= size - 2) {
+        return CORE1_FAILED;
+    }
+    uint32_t start = frame_start + 2;
+    flac->resync_end = size - start > FLAC_RESYNC_MAX_BYTES ? start + FLAC_RESYNC_MAX_BYTES : size;
+    flac->retries = 0;
+    flac_rewind(decoder, start);
+    block->position = start;
+    return resync_flac(flac, block);
+}
+
 Core1Decoder core1_flac_decoder(Core1Flac *flac, FlacDecoder *decoder, Core1FlacBanks banks)
 {
-    *flac = (Core1Flac){.decoder = decoder, .banks = banks, .starved = NULL};
+    *flac = (Core1Flac){.decoder = decoder, .banks = banks};
     return (Core1Decoder){start_flac, decode_flac, flac};
 }
 
@@ -222,6 +326,8 @@ static bool read_ring(void *context, uint32_t offset, void *buffer, uint32_t len
     uint32_t position = stream->start_offset + offset;
     if (position + length > control->written) {
         stream->starved = true;
+        stream->ring_full = control->written < stream->end_offset &&
+                            control->written - control->released >= stream->region.ring_bytes;
         return false;
     }
     observe();
@@ -256,6 +362,7 @@ static void adopt(Core1Stream *stream, uint32_t generation)
     stream->holding = false;
     stream->finished = false;
     stream->starved = false;
+    stream->ring_full = false;
     control->slot_offset = stream->slot_offset;
     control->slot_samples = stream->slot_samples;
     if (stream->equalizer != NULL) {
@@ -377,6 +484,7 @@ bool core1_stream_step(Core1Stream *stream)
         return hand_over_when_free(stream);
     }
     stream->starved = false;
+    stream->ring_full = false;
     Core1Block block = {0};
     if (stream->decoder.decode == NULL) {
         take_result(stream, CORE1_FAILED, &block);
@@ -390,7 +498,11 @@ bool core1_stream_step(Core1Stream *stream)
         return true;
     }
     if (result == CORE1_STARVED) {
+        if (block.position > 0 && stream->start_offset + block.position > control->released) {
+            control->released = stream->start_offset + block.position;
+        }
         stream->starved = false;
+        stream->ring_full = false;
         return false;
     }
     take_result(stream, result, &block);

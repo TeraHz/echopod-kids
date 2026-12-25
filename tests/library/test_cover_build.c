@@ -302,7 +302,7 @@ static uint8_t *put_comment(uint8_t *at, const char *key, const char *value)
 {
     uint32_t length = (uint32_t)(strlen(key) + 1 + strlen(value));
     at = put_le32(at, length);
-    return at + sprintf((char *)at, "%s=%s", key, value);
+    return at + snprintf((char *)at, length + 1, "%s=%s", key, value);
 }
 
 static char *base64_encode(const uint8_t *bytes, uint32_t length, char *out)

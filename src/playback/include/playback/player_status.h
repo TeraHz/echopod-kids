@@ -19,6 +19,7 @@ typedef struct PlayerStatus {
     uint32_t position_ms;
     uint32_t duration_ms;
     uint8_t volume;
+    uint8_t max_volume;
     ShuffleMode shuffle;
     RepeatMode repeat;
     PlayQueuePlace place;

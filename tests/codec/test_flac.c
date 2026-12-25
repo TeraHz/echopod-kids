@@ -434,10 +434,42 @@ static void the_position_moves_from_the_audio_start_to_the_next_frame(void)
     free(flac.bytes);
 }
 
+static void resync_skips_corrupt_frames_and_fake_sync_words(void)
+{
+    Buffer flac = load("fixed_16_mono", "flac");
+    CHECK_EQUAL(FLAC_OK, flac_open(&decoder, input_of(&flac)));
+    uint32_t first = flac_position(&decoder);
+    CHECK_EQUAL(FLAC_OK, flac_decode_frame(&decoder));
+    uint32_t second = flac_position(&decoder);
+    CHECK_EQUAL(FLAC_OK, flac_decode_frame(&decoder));
+    uint32_t third = flac_position(&decoder);
+    flac.bytes[second + 4] = 0xFF;
+    flac.bytes[second + 5] = 0xF8;
+    for (uint32_t at = second + 6; at < third; at++) {
+        flac.bytes[at] ^= 0x5Au;
+    }
+    flac_rewind(&decoder, first);
+    CHECK_EQUAL(FLAC_OK, flac_decode_frame(&decoder));
+    uint32_t failed_at = flac_position(&decoder);
+    CHECK_EQUAL(FLAC_ERROR, flac_decode_frame(&decoder));
+    uint32_t scanned = 0;
+    CHECK(flac_resync(&decoder, failed_at + 2, FLAC_RESYNC_MAX_BYTES, &scanned));
+    CHECK_EQUAL(third, flac_position(&decoder));
+    CHECK_EQUAL(third, scanned);
+    CHECK_EQUAL(FLAC_OK, flac_decode_frame(&decoder));
+    CHECK_EQUAL(2304u, decoder.frame_first_sample);
+    CHECK(!flac_resync(&decoder, flac.size, FLAC_RESYNC_MAX_BYTES, &scanned));
+    CHECK(!flac_resync(&decoder, UINT32_MAX, FLAC_RESYNC_MAX_BYTES, &scanned));
+    CHECK_EQUAL(flac.size, scanned);
+    CHECK(!flac_resync(&decoder, UINT32_MAX - 1, FLAC_RESYNC_MAX_BYTES, &scanned));
+    free(flac.bytes);
+}
+
 int main(void)
 {
     flac_set_buffers(&decoder, first_bank, second_bank, FLAC_MAX_BLOCK);
     static const TestCase cases[] = {
+        TEST_CASE(resync_skips_corrupt_frames_and_fake_sync_words),
         TEST_CASE(sixteen_bit_lpc_stereo_decodes_exactly),
         TEST_CASE(an_lpc_hook_that_restores_gives_the_same_samples),
         TEST_CASE(a_hook_that_declines_leaves_the_restore_to_software),

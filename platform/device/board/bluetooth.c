@@ -183,6 +183,7 @@ static void route_to_module(bool to_module)
     }
     routed = to_module;
     dac_path_follow_route();
+    board_audio_follow_route();
 }
 
 bool board_bluetooth_pin(bool mute_pin, bool level)
@@ -197,6 +198,13 @@ bool board_bluetooth_pin(bool mute_pin, bool level)
 bool board_bluetooth_routed(void)
 {
     return routed;
+}
+
+void board_bluetooth_unroute(void)
+{
+    if (routed) {
+        route_to_module(false);
+    }
 }
 
 bool board_bluetooth_settling(void)

@@ -108,7 +108,10 @@ typedef struct Core1FlacBanks {
 typedef struct Core1Flac {
     FlacDecoder *decoder;
     Core1FlacBanks banks;
-    const bool *starved;
+    bool *starved;
+    const bool *ring_full;
+    uint32_t resync_end;
+    uint8_t retries;
 } Core1Flac;
 
 Core1Decoder core1_flac_decoder(Core1Flac *flac, FlacDecoder *decoder, Core1FlacBanks banks);
@@ -142,6 +145,7 @@ typedef struct Core1Stream {
     void (*wait)(void);
     bool finished;
     bool starved;
+    bool ring_full;
 } Core1Stream;
 
 void core1_stream_init(Core1Stream *stream, StreamRegion region, Core1Decoder decoder);

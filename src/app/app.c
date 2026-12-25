@@ -67,7 +67,7 @@ enum {
     START_REFUSAL_MS = 5000
 };
 
-static const KeyConfig KEY_CONFIG = {
+ECHO_RESIDENT static const KeyConfig KEY_CONFIG = {
     .timing =
         {
             .long_press_ms = 600,
@@ -93,7 +93,7 @@ static const KeyConfig KEY_CONFIG = {
         },
 };
 
-static const KeyConfig DAC_KEY_CONFIG = {
+ECHO_RESIDENT static const KeyConfig DAC_KEY_CONFIG = {
     .timing =
         {
             .long_press_ms = 600,
@@ -123,7 +123,6 @@ static const KeyConfig DAC_KEY_CONFIG = {
 typedef struct AppState {
     KeyTracker keys;
     bool rocker_swapped[KEY_COUNT];
-    uint32_t dac_volume_until_ms;
     ThemeColors colors;
     Theme theme;
     Theme stage_theme;
@@ -522,24 +521,34 @@ static void use_screen_key_behaviors(void)
 
 static bool opens_now_playing(KeyEvent event)
 {
+    Screen *top = top_screen();
     return event.key == KEY_MENU && event.gesture == KEY_GESTURE_PRESS &&
-           player_status(&app.player).has_track && top_screen() != &app.screens.now_playing.screen;
+           player_status(&app.player).has_track && top != &app.screens.now_playing.screen &&
+           top != &app.screens.test_pattern.screen;
 }
 
-static bool settings_open(void)
+static int stack_index_of(const Screen *target)
 {
     for (int index = 0; index < app.stack.depth; index++) {
-        if (app.stack.screens[index] == &app.screens.settings.menu.screen) {
-            return true;
+        if (app.stack.screens[index] == target) {
+            return index;
         }
     }
-    return false;
+    return -1;
+}
+
+static bool opens_parent_settings(KeyEvent event)
+{
+    return event.key == KEY_MENU && event.gesture == KEY_GESTURE_LONG_PRESS &&
+           top_screen() == &app.screens.settings.menu.screen;
 }
 
 static bool opens_settings(KeyEvent event)
 {
+    Screen *top = top_screen();
     return event.key == KEY_MENU && event.gesture == KEY_GESTURE_LONG_PRESS &&
-           top_screen() != &app.screens.now_playing.screen && !settings_open();
+           top != &app.screens.now_playing.screen && top != &app.screens.test_pattern.screen &&
+           stack_index_of(&app.screens.settings.menu.screen) < 0;
 }
 
 static ScreenAction now_playing_action(void)
@@ -565,11 +574,31 @@ static bool slide_running(void)
     return app.slide.active && !slide_finished(&app.slide, app.now_ms);
 }
 
+static void close_parent_settings(uint32_t now_ms, bool honor_stays_on_wake)
+{
+    int index = honor_stays_on_wake && top_screen()->stays_on_wake
+                    ? -1
+                    : stack_index_of(settings_screens_parent(&app.screens.settings));
+    if (index < 0) {
+        return;
+    }
+    while (app.stack.depth > index) {
+        (void)screen_stack_apply(&app.stack, screen_action_pop(), now_ms);
+    }
+    use_screen_key_behaviors();
+}
+
 static void dispatch_to_screen(KeyEvent event, uint32_t now_ms)
 {
+    bool to_now_playing = opens_now_playing(event);
+    if (to_now_playing) {
+        close_parent_settings(now_ms, false);
+    }
     Screen *screen = top_screen();
     int depth_before = screen_stack_depth(&app.stack);
-    ScreenAction action = opens_now_playing(event) ? now_playing_action()
+    ScreenAction action = to_now_playing ? now_playing_action()
+                          : opens_parent_settings(event)
+                              ? screen_action_push(settings_screens_parent(&app.screens.settings))
                           : opens_settings(event)
                               ? screen_action_push(&app.screens.settings.menu.screen)
                               : screen->handle_key(screen->context, event, now_ms);
@@ -709,6 +738,7 @@ static void update_power(uint32_t now_ms)
     }
     set_display(app.power.display_on);
     if (!app.display_on) {
+        close_parent_settings(now_ms, true);
         save_settings();
     } else {
         show_now_playing(now_ms);
@@ -720,6 +750,10 @@ static void update_screen(uint32_t now_ms)
     Screen *screen = top_screen();
     if (screen->update != NULL) {
         screen->update(screen->context, now_ms);
+    }
+    if (app.screens.now_playing.lyrics.changed) {
+        app.screens.now_playing.lyrics.changed = false;
+        app.frame_stable = false;
     }
 }
 
@@ -985,7 +1019,7 @@ static void start_playback(void)
     cover_cache_open(&app.covers, &app.library.library);
 }
 
-static void start_hardware(uint32_t now_ms)
+ECHO_STARTUP_HELPER static void start_hardware(uint32_t now_ms)
 {
     power_policy_init(&app.power, settings_screen_timeout_ms(&app.settings.settings), now_ms);
     power_policy_set_auto_off(&app.power, settings_auto_off_ms(&app.settings.settings), now_ms);
@@ -996,10 +1030,9 @@ static void start_hardware(uint32_t now_ms)
 
 static void open_start_screen(uint32_t now_ms)
 {
-    Screen *path[START_PATH_CAPACITY];
-    int count = app_screens_start_path(&app.screens, app.settings.settings.start_screen, path);
-    for (int index = 0; index < count; index++) {
-        screen_stack_apply(&app.stack, screen_action_push(path[index]), now_ms);
+    Screen *first = app_screens_start_screen(&app.screens, app.settings.settings.start_screen);
+    if (first != NULL) {
+        screen_stack_apply(&app.stack, screen_action_push(first), now_ms);
     }
 }
 
@@ -1028,7 +1061,7 @@ static void start_screens(uint32_t now_ms)
     use_screen_key_behaviors();
 }
 
-static void report_card_files(CardFilesReport files, uint32_t now_ms)
+ECHO_STARTUP_HELPER static void report_card_files(CardFilesReport files, uint32_t now_ms)
 {
     if (files.card_full) {
         toast_show(&app.toast, i18n_text(STR_BOOT_CARD_FULL), now_ms);
@@ -1041,7 +1074,7 @@ static void report_card_files(CardFilesReport files, uint32_t now_ms)
     }
 }
 
-static void show_card_setup(void)
+ECHO_STARTUP_HELPER static void show_card_setup(void)
 {
     app_show_notice("EchoPod", i18n_text(STR_BOOT_CARD_SETUP));
 }
@@ -1080,6 +1113,12 @@ ECHO_STARTUP_CODE static void start_up(void)
     app.now_ms = now_ms;
     CardFilesReport files = card_files_prepare(show_card_setup);
     settings_store_load(&app.settings);
+    app.settings.settings.options[OPTION_REPLAY_GAIN] = REPLAY_GAIN_OFF;
+    app.settings.settings.options[OPTION_BLUETOOTH_LEVEL] = BLUETOOTH_LEVEL_STANDARD;
+    app.settings.settings.options[OPTION_MENU_KEY] = 0;
+    app.settings.settings.balance = SETTINGS_BALANCE_CENTER;
+    app.settings.settings.output = OUTPUT_AUTO;
+    app.settings.settings.filter = 0;
     adopt_face_theme();
     theme_store_start(app.settings.settings.options[OPTION_THEME]);
     hal_power_confirm_start(app.settings.settings.options[OPTION_POWER_ON] == POWER_ON_HOLD);
@@ -1226,6 +1265,10 @@ void app_release_audio(void)
     }
     spoken_store_flush(&app.spoken, player_status(&app.player), hal_clock_milliseconds());
     player_release_output(&app.player);
+    if (app.bluetooth.streamed) {
+        app.bluetooth.streamed = false;
+        hal_bluetooth_set_stream(false);
+    }
 }
 
 struct ListenHistory *app_history_to_export(void)
@@ -1235,14 +1278,14 @@ struct ListenHistory *app_history_to_export(void)
 
 void app_remember_dac_volume(uint8_t level)
 {
-    app.settings.settings.dac_volume = level;
+    uint8_t limit = settings_volume_limit(&app.settings.settings);
+    app.settings.settings.dac_volume = level < limit ? level : limit;
     settings_store_save(&app.settings);
 }
 
 uint32_t app_dac_keys_start(void)
 {
     key_tracker_init(&app.keys, &DAC_KEY_CONFIG);
-    app.dac_volume_until_ms = hal_clock_milliseconds();
     return settings_screen_timeout_ms(&app.settings.settings);
 }
 
@@ -1266,18 +1309,13 @@ static AppDacKey dac_key_of(NowPlayingCommand command)
     }
 }
 
-static AppDacKey dac_key_for(KeyEvent event, uint32_t now_ms)
+static AppDacKey dac_key_for(KeyEvent event)
 {
     if (event.key == KEY_POWER) {
         return event.gesture == KEY_GESTURE_PRESS ? APP_DAC_KEY_SCREEN : APP_DAC_KEY_NONE;
     }
     NowPlayingControls controls = now_playing_controls_of(app.settings.settings.options);
-    controls.volume_shown = !deadline_reached(now_ms, app.dac_volume_until_ms);
-    AppDacKey key = dac_key_of(now_playing_command_with(event, false, controls));
-    if (key == APP_DAC_KEY_VOLUME_UP || key == APP_DAC_KEY_VOLUME_DOWN) {
-        app.dac_volume_until_ms = now_ms + NOW_PLAYING_VOLUME_HOLD_MS;
-    }
-    return key;
+    return dac_key_of(now_playing_command_with(event, false, controls));
 }
 
 AppDacKey app_dac_next_key(void)
@@ -1287,7 +1325,7 @@ AppDacKey app_dac_next_key(void)
     key_tracker_update(&app.keys, now_ms);
     KeyEvent event;
     while (key_tracker_next_event(&app.keys, &event)) {
-        AppDacKey key = dac_key_for(event, now_ms);
+        AppDacKey key = dac_key_for(event);
         if (key != APP_DAC_KEY_NONE) {
             return key;
         }

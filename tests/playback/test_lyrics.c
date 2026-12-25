@@ -172,8 +172,23 @@ static void an_empty_file_has_no_lines(void)
     load("");
     CHECK_EQUAL(0, lyrics.count);
     CHECK_EQUAL(LYRICS_NONE, lyrics_current(&lyrics, 1000, 2000));
+    CHECK_EQUAL(0u, lyrics_span_ms(&lyrics, 0, 2000));
     CHECK(line_is(0, ""));
     CHECK(line_is(-1, ""));
+}
+
+static void line_spans_measure_the_time_until_the_next_line(void)
+{
+    load("[00:01.00]First\n[00:03.50]Second\n[00:03.50]Same\n[00:08.00]Last\n");
+    CHECK_EQUAL(2500u, lyrics_span_ms(&lyrics, 0, 10000));
+    CHECK_EQUAL(3000u, lyrics_span_ms(&lyrics, 1, 10000));
+    CHECK_EQUAL(4500u, lyrics_span_ms(&lyrics, 2, 10000));
+    CHECK_EQUAL(2000u, lyrics_span_ms(&lyrics, 3, 10000));
+    CHECK_EQUAL(3000u, lyrics_span_ms(&lyrics, 3, 7000));
+    CHECK_EQUAL(0u, lyrics_span_ms(&lyrics, -1, 10000));
+    CHECK_EQUAL(0u, lyrics_span_ms(&lyrics, 4, 10000));
+    load("One\nTwo\nThree\nFour\n");
+    CHECK_EQUAL(2500u, lyrics_span_ms(&lyrics, 1, 10000));
 }
 
 int main(void)
@@ -191,6 +206,7 @@ int main(void)
         TEST_CASE(a_huge_file_stops_when_full_and_says_so),
         TEST_CASE(tags_that_are_not_times_stay_text),
         TEST_CASE(an_empty_file_has_no_lines),
+        TEST_CASE(line_spans_measure_the_time_until_the_next_line),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

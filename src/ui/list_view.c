@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "core/resident.h"
 #include "gfx/text.h"
 #include "ui/backdrop.h"
 #include "ui/box.h"
@@ -23,9 +24,9 @@ enum {
 };
 
 static const char CHEVRON[] = "\xE2\x80\xBA";
-static const char SECTION_LABELS[][2] = {"#", "A", "B", "C", "D", "E", "F", "G", "H", "I",
-                                         "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S",
-                                         "T", "U", "V", "W", "X", "Y", "Z", "#"};
+ECHO_RESIDENT static const char SECTION_LABELS[][2] = {
+    "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+    "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "#"};
 
 typedef struct Row {
     int index;

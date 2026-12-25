@@ -235,6 +235,9 @@ static bool read_frame_header(FlacDecoder *decoder, FrameHeader *header)
     header->channels =
         header->channel_assignment < CHANNEL_LEFT_SIDE ? header->channel_assignment + 1 : 2;
     return header->block_size > 0 && header->block_size <= FLAC_MAX_BLOCK &&
+           header->first_sample <= UINT32_MAX - header->block_size &&
+           (decoder->info.total_samples == 0 ||
+            header->first_sample < decoder->info.total_samples) &&
            header->bits_per_sample > 0 && header->bits_per_sample <= FLAC_MAX_BITS &&
            header->channel_assignment <= CHANNEL_MID_SIDE &&
            header->channels == decoder->info.channels;
@@ -506,25 +509,50 @@ static bool is_sync(const uint8_t *bytes)
     return bytes[0] == SYNC_FIRST_BYTE && (bytes[1] & SYNC_SECOND_MASK) == SYNC_SECOND_BYTE;
 }
 
-static uint32_t find_sync(FlacDecoder *decoder, uint32_t from, uint32_t limit)
+static uint32_t find_sync_tracked(FlacDecoder *decoder, uint32_t from, uint32_t limit,
+                                  uint32_t *scanned_to)
 {
     uint8_t *chunk = decoder->bits.buffer;
     uint32_t size = decoder->bits.input.size;
-    while (from + 1 < limit && from + 1 < size) {
-        uint32_t end = limit < size ? limit : size;
+    uint32_t end = limit < size ? limit : size;
+    while (end >= 2 && from < end - 1) {
         uint32_t length = end - from < FLAC_BUFFER_BYTES ? end - from : FLAC_BUFFER_BYTES;
         if (length < 2 ||
             !decoder->bits.input.read(decoder->bits.input.context, from, chunk, length)) {
+            *scanned_to = from;
             return limit;
         }
         for (uint32_t index = 0; index + 1 < length; index++) {
             if (is_sync(&chunk[index])) {
+                *scanned_to = from + index;
                 return from + index;
             }
         }
         from += length - 1;
     }
+    *scanned_to = from;
     return limit;
+}
+
+static bool scan_frame(FlacDecoder *decoder, uint32_t from, uint32_t limit, uint32_t *offset,
+                       FrameHeader *header, uint32_t *scanned_to)
+{
+    uint32_t size = decoder->bits.input.size;
+    uint32_t candidate = find_sync_tracked(decoder, from, limit, scanned_to);
+    while (candidate < limit) {
+        if (frame_at(decoder, candidate, header)) {
+            *scanned_to = candidate;
+            *offset = candidate;
+            return true;
+        }
+        if (decoder->bits.failed &&
+            decoder->bits.buffer_offset + decoder->bits.buffer_length < size) {
+            *scanned_to = candidate;
+            return false;
+        }
+        candidate = find_sync_tracked(decoder, candidate + 1, limit, scanned_to);
+    }
+    return false;
 }
 
 static bool next_frame(FlacDecoder *decoder, uint32_t from, uint32_t limit, uint32_t *offset,
@@ -533,15 +561,28 @@ static bool next_frame(FlacDecoder *decoder, uint32_t from, uint32_t limit, uint
     if (limit > from && limit - from > SEEK_SCAN_BYTES) {
         limit = from + SEEK_SCAN_BYTES;
     }
-    uint32_t candidate = find_sync(decoder, from, limit);
-    while (candidate < limit) {
-        if (frame_at(decoder, candidate, header)) {
-            *offset = candidate;
-            return true;
-        }
-        candidate = find_sync(decoder, candidate + 1, limit);
+    uint32_t scanned = from;
+    return scan_frame(decoder, from, limit, offset, header, &scanned);
+}
+
+bool flac_resync(FlacDecoder *decoder, uint32_t from_offset, uint32_t max_scan,
+                 uint32_t *scanned_to)
+{
+    uint32_t size = decoder->bits.input.size;
+    uint32_t local_scanned = from_offset < size ? from_offset : size;
+    uint32_t *out = scanned_to != NULL ? scanned_to : &local_scanned;
+    *out = local_scanned;
+    if (size < 2 || from_offset >= size - 1 || max_scan < 2) {
+        return false;
     }
-    return false;
+    uint32_t limit = size - from_offset > max_scan ? from_offset + max_scan : size;
+    FrameHeader header;
+    uint32_t found = 0;
+    if (!scan_frame(decoder, from_offset, limit, &found, &header, out)) {
+        return false;
+    }
+    flac_bits_start(&decoder->bits, decoder->bits.input, found);
+    return true;
 }
 
 FlacResult flac_seek(FlacDecoder *decoder, uint32_t sample)

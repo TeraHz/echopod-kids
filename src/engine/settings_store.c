@@ -80,6 +80,7 @@ void settings_store_capture(SettingsStore *store, PlayerStatus playback)
 void settings_store_restore_playback(const SettingsStore *store, Player *player, uint32_t seed)
 {
     const Settings *settings = &store->settings;
+    player_set_max_volume(player, settings_volume_limit(settings));
     player_change_volume(player, (int)settings->volume - (int)player_status(player).volume);
     player_set_shuffle(player, settings->shuffle, seed);
     player_set_repeat(player, settings->repeat);
@@ -87,7 +88,10 @@ void settings_store_restore_playback(const SettingsStore *store, Player *player,
 
 void settings_store_apply_hardware(const Settings *settings)
 {
+    uint8_t limit = settings_volume_limit(settings);
+    uint8_t dac_level = settings->dac_volume < limit ? settings->dac_volume : limit;
     hal_display_set_brightness(settings->brightness);
+    hal_audio_set_max_volume(limit);
     hal_audio_set_gain(HAL_GAINS[settings->gain]);
     hal_audio_set_filter(settings->filter);
     hal_audio_set_balance(settings->balance);
@@ -98,6 +102,7 @@ void settings_store_apply_hardware(const Settings *settings)
                                       : HAL_AUDIO_BLUETOOTH_STANDARD);
     hal_audio_set_replay_gain_mode((HalReplayGain)settings->options[OPTION_REPLAY_GAIN]);
     hal_system_set_usb_mode(HAL_USB_MODES[settings->usb_mode]);
-    hal_system_set_dac_volume(settings->dac_volume);
+    hal_system_set_dac_max_volume(limit);
+    hal_system_set_dac_volume(dac_level);
     hal_system_set_usb_prompt(settings->options[OPTION_USB_PROMPT] == USB_PROMPT_ON);
 }

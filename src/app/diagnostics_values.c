@@ -1,6 +1,7 @@
 #include "diagnostics_values.h"
 
 #include "core/i18n.h"
+#include "core/resident.h"
 #include "core/string_builder.h"
 
 enum {
@@ -535,7 +536,7 @@ typedef struct SavingsPreset {
     const char *name;
 } SavingsPreset;
 
-static const SavingsPreset SAVINGS_PRESETS[] = {
+ECHO_RESIDENT static const SavingsPreset SAVINGS_PRESETS[] = {
     {HAL_SAVINGS_DEFAULT, "All"},
     {HAL_SAVINGS_DEFAULT & ~HAL_SAVING_CORE1_SLEEP, "No core 1 sleep"},
     {HAL_SAVINGS_DEFAULT & ~HAL_SAVING_SLOW_CLOCK, "No 96 MHz"},

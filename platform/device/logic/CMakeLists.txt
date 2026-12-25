@@ -138,6 +138,7 @@ if(CMAKE_CROSSCOMPILING)
         emmc_layout.c
         exfat.c
         exfat_create.c
+        fat.c
         fat_create.c
         fat_layout.c
         fat_names.c
@@ -145,6 +146,9 @@ if(CMAKE_CROSSCOMPILING)
         fat_reserve.c
         image_crc.c
         image_date.c
+        jack_sense.c
+        key_ladder.c
+        key_scanner.c
         mp3_probe.c
         msc.c
         np_faces_gate.c
@@ -153,11 +157,18 @@ if(CMAKE_CROSSCOMPILING)
         pcf8563.c
         pll.c
         sd_card.c
+        sleep_meter.c
         stack_mark.c
+        stall_watch.c
         start_record.c
+        tick_clock.c
         updater.c
         usb_audio.c
         usb_device.c
+        usb_fallback.c
+        vbus_debounce.c
+        wav_source.c
+        wheel_decoder.c
         PROPERTIES COMPILE_OPTIONS -Os
     )
 endif()

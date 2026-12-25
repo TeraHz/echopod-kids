@@ -75,3 +75,12 @@ void hal_system_set_dac_volume(uint8_t level)
     shared.dac_volume = level;
     shared.dac_volume_known = true;
 }
+
+void hal_system_set_dac_max_volume(uint8_t level)
+{
+    shared.dac_max_volume = level;
+    shared.dac_max_known = true;
+    if (shared.dac_volume_known && shared.dac_volume > level) {
+        shared.dac_volume = level;
+    }
+}

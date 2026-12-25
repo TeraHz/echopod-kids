@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "default_theme.h"
 #include "screens/now_playing_screen.h"
 #include "settings/settings.h"
 
@@ -87,10 +88,10 @@ static void the_seek_target_stays_inside_the_track(void)
     CHECK_EQUAL(200000, now_playing_scrub_target(198000, 200000, NOW_PLAYING_SCRUB_FAST_STEP_MS));
 }
 
-static void menu_opens_up_next_and_holding_it_opens_the_equalizer(void)
+static void menu_opens_up_next_and_holding_it_does_nothing(void)
 {
     CHECK_EQUAL(NOW_PLAYING_UP_NEXT, command(KEY_MENU, KEY_GESTURE_PRESS));
-    CHECK_EQUAL(NOW_PLAYING_EQUALIZER, command(KEY_MENU, KEY_GESTURE_LONG_PRESS));
+    CHECK_EQUAL(NOW_PLAYING_LYRICS, command(KEY_MENU, KEY_GESTURE_LONG_PRESS));
 }
 
 static void back_leaves_and_a_long_back_goes_home(void)
@@ -189,20 +190,20 @@ static void an_unknown_stream_shows_nothing(void)
 static void the_detail_line_shows_bitrate_and_place(void)
 {
     PlayerStatus status = {.format = HI_RES_FLAC, .place = {3, 10}};
-    CHECK(detail_text_is(status, "2,304 kbps \xC2\xB7 3 of 10"));
+    CHECK(detail_text_is(status, "3 of 10"));
 }
 
 static void the_detail_line_leaves_out_what_is_unknown(void)
 {
     CHECK(detail_text_is((PlayerStatus){.place = {3, 10}}, "3 of 10"));
-    CHECK(detail_text_is((PlayerStatus){.format = MP3}, "320 kbps"));
+    CHECK(detail_text_is((PlayerStatus){.format = MP3}, ""));
     CHECK(detail_text_is((PlayerStatus){0}, ""));
 }
 
 static void the_detail_line_shows_the_chapter_of_a_book_with_chapters(void)
 {
     PlayerStatus status = {.format = MP3, .place = {1, 1}, .chapters = 13, .chapter = 2};
-    CHECK(detail_text_is(status, "320 kbps \xC2\xB7 Chapter 3 of 13"));
+    CHECK(detail_text_is(status, "Chapter 3 of 13"));
     status.format = (HalAudioFormat){0};
     CHECK(detail_text_is(status, "Chapter 3 of 13"));
     status.chapters = 0;
@@ -232,13 +233,11 @@ static void hold_to_seek_moves_within_the_track(void)
     CHECK_EQUAL(NOW_PLAYING_SEEK_BACK, controlled(KEY_VOLUME_DOWN, KEY_GESTURE_REPEAT, controls));
 }
 
-static void holding_while_the_volume_shows_keeps_changing_it(void)
+static void holding_while_the_volume_shows_still_skips(void)
 {
     NowPlayingControls controls = {.rocker = ROCKER_VOLUME_SKIP, .volume_shown = true};
-    CHECK_EQUAL(NOW_PLAYING_VOLUME_UP, controlled(KEY_VOLUME_UP, KEY_GESTURE_LONG_PRESS, controls));
-    CHECK_EQUAL(NOW_PLAYING_VOLUME_DOWN, controlled(KEY_VOLUME_DOWN, KEY_GESTURE_REPEAT, controls));
-    controls.volume_shown = false;
     CHECK_EQUAL(NOW_PLAYING_NEXT, controlled(KEY_VOLUME_UP, KEY_GESTURE_LONG_PRESS, controls));
+    CHECK_EQUAL(NOW_PLAYING_NONE, controlled(KEY_VOLUME_DOWN, KEY_GESTURE_REPEAT, controls));
 }
 
 static void the_menu_button_can_skip_to_the_next_track(void)
@@ -248,7 +247,7 @@ static void the_menu_button_can_skip_to_the_next_track(void)
     CHECK_EQUAL(NOW_PLAYING_UP_NEXT, controlled(KEY_MENU, KEY_GESTURE_LONG_PRESS, controls));
     controls.menu_skips = false;
     CHECK_EQUAL(NOW_PLAYING_UP_NEXT, controlled(KEY_MENU, KEY_GESTURE_PRESS, controls));
-    CHECK_EQUAL(NOW_PLAYING_EQUALIZER, controlled(KEY_MENU, KEY_GESTURE_LONG_PRESS, controls));
+    CHECK_EQUAL(NOW_PLAYING_LYRICS, controlled(KEY_MENU, KEY_GESTURE_LONG_PRESS, controls));
 }
 
 static void a_turned_rocker_swaps_volume_skip_and_scrub(void)
@@ -276,14 +275,49 @@ static void controls_follow_the_saved_options(void)
     CHECK(!now_playing_controls_of(NULL).menu_skips);
 }
 
+static bool boxes_disjoint(ThemeLayoutBox upper, ThemeLayoutBox lower)
+{
+    return upper.y + upper.height <= lower.y;
+}
+
+static void landscape_and_portrait_layouts_keep_every_row_non_overlapping(void)
+{
+    Theme landscape = default_theme_for(false);
+    Theme portrait = default_theme_for(true);
+    NowPlayingScreen screen;
+    now_playing_screen_init(&screen, (NowPlayingConfig){.theme = &landscape});
+    ThemeLayout land;
+    now_playing_builtin_layout(&screen, &land);
+    CHECK_EQUAL(0, land.boxes[THEME_LAYOUT_FORMAT].width);
+    CHECK(boxes_disjoint(land.boxes[THEME_LAYOUT_TITLE], land.boxes[THEME_LAYOUT_ARTIST]));
+    CHECK(boxes_disjoint(land.boxes[THEME_LAYOUT_ARTIST], land.boxes[THEME_LAYOUT_ALBUM]));
+    CHECK(boxes_disjoint(land.boxes[THEME_LAYOUT_ALBUM], land.boxes[THEME_LAYOUT_DETAIL]));
+    CHECK(boxes_disjoint(land.boxes[THEME_LAYOUT_DETAIL], land.boxes[THEME_LAYOUT_MODES]));
+    CHECK(boxes_disjoint(land.boxes[THEME_LAYOUT_MODES], land.boxes[THEME_LAYOUT_PROGRESS]));
+    CHECK(boxes_disjoint(land.boxes[THEME_LAYOUT_PROGRESS], land.boxes[THEME_LAYOUT_TIMES]));
+    CHECK(boxes_disjoint(land.boxes[THEME_LAYOUT_TITLE], land.boxes[THEME_LAYOUT_LYRICS]));
+    CHECK(boxes_disjoint(land.boxes[THEME_LAYOUT_LYRICS], land.boxes[THEME_LAYOUT_PROGRESS]));
+    now_playing_screen_init(&screen, (NowPlayingConfig){.theme = &portrait});
+    ThemeLayout port;
+    now_playing_builtin_layout(&screen, &port);
+    CHECK_EQUAL(0, port.boxes[THEME_LAYOUT_FORMAT].width);
+    CHECK(boxes_disjoint(port.boxes[THEME_LAYOUT_TITLE], port.boxes[THEME_LAYOUT_ARTIST]));
+    CHECK(boxes_disjoint(port.boxes[THEME_LAYOUT_ARTIST], port.boxes[THEME_LAYOUT_ALBUM]));
+    CHECK(boxes_disjoint(port.boxes[THEME_LAYOUT_ALBUM], port.boxes[THEME_LAYOUT_DETAIL]));
+    CHECK(boxes_disjoint(port.boxes[THEME_LAYOUT_DETAIL], port.boxes[THEME_LAYOUT_MODES]));
+    CHECK(boxes_disjoint(port.boxes[THEME_LAYOUT_MODES], port.boxes[THEME_LAYOUT_PROGRESS]));
+    CHECK(boxes_disjoint(port.boxes[THEME_LAYOUT_PROGRESS], port.boxes[THEME_LAYOUT_TIMES]));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(landscape_and_portrait_layouts_keep_every_row_non_overlapping),
         TEST_CASE(the_detail_line_shows_the_chapter_of_a_book_with_chapters),
         TEST_CASE(tap_skip_hold_volume_swaps_the_rocker_gestures),
         TEST_CASE(a_turned_rocker_swaps_volume_skip_and_scrub),
         TEST_CASE(hold_to_seek_moves_within_the_track),
-        TEST_CASE(holding_while_the_volume_shows_keeps_changing_it),
+        TEST_CASE(holding_while_the_volume_shows_still_skips),
         TEST_CASE(the_menu_button_can_skip_to_the_next_track),
         TEST_CASE(controls_follow_the_saved_options),
         TEST_CASE(the_codec_has_a_short_name),
@@ -298,7 +332,7 @@ int main(void)
         TEST_CASE(while_seeking_volume_keys_move_the_target),
         TEST_CASE(while_seeking_play_commits_and_back_cancels),
         TEST_CASE(the_seek_target_stays_inside_the_track),
-        TEST_CASE(menu_opens_up_next_and_holding_it_opens_the_equalizer),
+        TEST_CASE(menu_opens_up_next_and_holding_it_does_nothing),
         TEST_CASE(back_leaves_and_a_long_back_goes_home),
         TEST_CASE(power_is_left_to_the_system),
         TEST_CASE(volume_changes_show_the_volume_bar),

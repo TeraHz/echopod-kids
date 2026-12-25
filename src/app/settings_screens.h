@@ -15,21 +15,11 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 
-typedef enum SettingsGroup {
-    SETTINGS_SOUND,
-    SETTINGS_DISPLAY,
-    SETTINGS_LIBRARY,
-    SETTINGS_BUTTONS,
-    SETTINGS_SYSTEM,
-    SETTINGS_GROUP_COUNT
-} SettingsGroup;
-
 enum {
-    SETTINGS_CHOICE_COUNT = 35,
+    SETTINGS_CHOICE_COUNT = 20,
     ABOUT_ITEM_COUNT = 5,
-    SETTINGS_TOP_COUNT = 5 + SETTINGS_GROUP_COUNT,
-    SETTINGS_GROUP_ROWS_MAX = 11,
-    SETTINGS_LIST_ROWS_MAX = SETTINGS_MUSIC_MENU_ROWS
+    SETTINGS_KID_COUNT = 7,
+    SETTINGS_PARENT_COUNT = 20
 };
 
 typedef struct SettingsContext {
@@ -42,6 +32,7 @@ typedef struct SettingsContext {
     EqualizerScreen *equalizer;
     DateTimeScreen *date_time;
     FoldersScreen *folders;
+    Screen *diagnostics;
     int sleep_option;
 } SettingsContext;
 
@@ -52,7 +43,6 @@ typedef struct SettingChoice {
     int option_count;
     int (*current)(const void *context);
     void (*choose)(void *context, int index);
-    const char *(*describe)(int current);
     uint8_t slot;
 } SettingChoice;
 
@@ -63,30 +53,23 @@ typedef struct SettingsEntry {
     SettingsScreens *owner;
 } SettingsEntry;
 
-typedef struct SettingsGroupLink {
-    SettingsScreens *owner;
-    uint8_t group;
-} SettingsGroupLink;
-
 struct SettingsScreens {
     SettingsContext context;
     const Theme *theme;
     MenuScreen menu;
-    MenuScreen group;
+    MenuScreen parent;
     SettingsEntry entries[SETTINGS_CHOICE_COUNT];
-    SettingsGroupLink links[SETTINGS_GROUP_COUNT];
-    uint8_t selected[SETTINGS_GROUP_COUNT];
-    uint8_t shown;
-    MenuItem items[SETTINGS_TOP_COUNT];
-    MenuItem rows[SETTINGS_GROUP_ROWS_MAX];
+    MenuItem items[SETTINGS_KID_COUNT];
+    MenuItem parent_items[SETTINGS_PARENT_COUNT];
     union {
         ChoiceScreen choice;
         struct {
             MenuScreen list;
-            MenuItem list_items[SETTINGS_LIST_ROWS_MAX];
+            MenuItem list_items[ABOUT_ITEM_COUNT];
         };
     };
 };
 
 Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,
                               const Theme *theme);
+Screen *settings_screens_parent(SettingsScreens *screens);

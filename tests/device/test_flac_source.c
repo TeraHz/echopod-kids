@@ -86,10 +86,40 @@ static void a_hook_left_from_before_is_not_called(void)
     free(file.bytes);
 }
 
+static void flac_source_recovers_after_damaged_frame_near_end(void)
+{
+    file = load("fixed_16_mono");
+    flac_use_block_buffer(&decoder, &block);
+    CHECK_EQUAL(FLAC_OK, flac_open(&decoder, (FlacInput){read_memory, &file, file.size}));
+    CHECK_EQUAL(FLAC_OK, flac_decode_frame(&decoder));
+    uint32_t second = flac_position(&decoder);
+    CHECK_EQUAL(FLAC_OK, flac_decode_frame(&decoder));
+    uint32_t third = flac_position(&decoder);
+    memset(file.bytes + second + 6, 0, third - (second + 6));
+    flac_source_init(&source, (FlacFileOpener){open_file, close_file, NULL}, &decoder);
+    AudioSource stream = flac_source_interface(&source);
+    AudioTrackInfo track;
+    CHECK(stream.open(stream.context, "song.flac", 0, &track));
+    AudioFrame frame;
+    int ready = 0;
+    for (;;) {
+        AudioFrameResult outcome = stream.next(stream.context, &frame);
+        if (outcome == AUDIO_FRAME_END) {
+            break;
+        }
+        CHECK_EQUAL(AUDIO_FRAME_READY, outcome);
+        ready++;
+    }
+    CHECK(ready >= 2);
+    stream.close(stream.context);
+    free(file.bytes);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_hook_left_from_before_is_not_called),
+        TEST_CASE(flac_source_recovers_after_damaged_frame_near_end),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

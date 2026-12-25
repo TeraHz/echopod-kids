@@ -26,7 +26,7 @@
 #include "ui/toast.h"
 
 enum {
-    HOME_ITEM_COUNT = 7,
+    HOME_ITEM_COUNT = 10,
     SHELF_COUNT = 2,
     MUSIC_ITEM_COUNT = 9,
     DIAGNOSTICS_ITEM_COUNT = 23,
@@ -60,7 +60,6 @@ typedef struct BrowseEntry {
 
 typedef struct AppScreens {
     MenuScreen home;
-    MenuScreen music;
     SettingsScreens settings;
     MenuScreen diagnostics;
     MessageScreen no_library;
@@ -75,6 +74,9 @@ typedef struct AppScreens {
     EqualizerScreen equalizer;
     DateTimeScreen date_time;
     FoldersScreen folders;
+    const FavoritesStore *favorites;
+    bool home_now_playing_shown;
+    bool home_favorites_shown;
     ClockOption clock;
     Core1AccelOption core1_accel;
     MenuItem home_items[HOME_ITEM_COUNT];
@@ -107,4 +109,4 @@ MenuItem app_screens_open_item(const char *label, Screen *target);
 Screen *app_screens_build_menu(MenuScreen *menu, const char *title, const MenuItem *items,
                                int count, const Theme *theme);
 void diagnostics_menu_build(AppScreens *screens, AppOptions *options, const Theme *theme);
-int app_screens_start_path(AppScreens *screens, StartScreen start, Screen **path);
+Screen *app_screens_start_screen(AppScreens *screens, StartScreen start);

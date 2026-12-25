@@ -41,49 +41,49 @@ enum {
     START_REFUSAL_SHOWN_MS = 5000,
     KEY_HOLD_MS = 30,
     FULL_FRAME_PIXELS = HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT,
-    HOME_DIAGNOSTICS_INDEX = 2,
     DIAGNOSTICS_FRAME_TIME_INDEX = 1,
     DIAGNOSTICS_FIRMWARE_INDEX = 2,
-    MUSIC_ARTISTS_INDEX = 1,
-    MUSIC_ALBUMS_INDEX = 3,
-    MUSIC_FOLDERS_INDEX = 5,
-    BJORK_POSITION = 3,
-    HOME_SETTINGS_INDEX = 1,
-    HOME_NOW_PLAYING_INDEX = 3,
-    SETTINGS_REPEAT_INDEX = 1,
-    SETTINGS_BLUETOOTH_INDEX = 2,
-    SETTINGS_EQUALIZER_INDEX = 3,
-    SETTINGS_SLEEP_INDEX = 4,
-    SETTINGS_FIRST_GROUP_INDEX = 5,
-    SOUND_GAIN_ROW = 0,
-    SOUND_REPLAY_GAIN_ROW = 5,
-    DISPLAY_THEME_ROW = 0,
-    DISPLAY_ACCENT_ROW = 1,
-    DISPLAY_HIGHLIGHT_ROW = 2,
-    DISPLAY_BRIGHTNESS_ROW = 3,
-    DISPLAY_TIMEOUT_ROW = 4,
-    DISPLAY_ORIENTATION_ROW = 5,
-    DISPLAY_STATUS_BAR_ROW = 8,
-    DISPLAY_CLOCK_ROW = 9,
-    LIBRARY_FOLDERS_ROW = 0,
-    LIBRARY_RESCAN_ROW = 1,
-    LIBRARY_START_ROW = 4,
-    LIBRARY_FOLDER_VIEW_ROW = 8,
-    LIBRARY_LYRICS_ROW = 9,
-    BUTTONS_SWAP_ROW = 1,
-    BUTTONS_POWER_ON_ROW = 3,
-    SYSTEM_LANGUAGE_ROW = 0,
-    SYSTEM_DATE_TIME_ROW = 1,
-    SYSTEM_USB_PROMPT_ROW = 4,
-    DAC_VOLUME_WINDOW_MS = 3000,
     MUSIC_COVER_FLOW_INDEX = 0,
-    MUSIC_PLAYLISTS_INDEX = 7,
+    MUSIC_PLAYLISTS_INDEX = 1,
+    MUSIC_ARTISTS_INDEX = 2,
+    MUSIC_FOLDERS_INDEX = 3,
+    BJORK_POSITION = 3,
+    KID_SHUFFLE_ROW = 0,
+    KID_REPEAT_ROW = 1,
+    KID_BLUETOOTH_ROW = 2,
+    KID_SLEEP_ROW = 3,
+    KID_THEME_ROW = 4,
+    KID_ACCENT_ROW = 5,
+    KID_BRIGHTNESS_ROW = 6,
+    PARENT_MAX_VOLUME_ROW = 0,
+    PARENT_GAIN_ROW = 1,
+    PARENT_ROCKER_ROW = 2,
+    PARENT_SWAP_ROW = 3,
+    PARENT_ORIENTATION_ROW = 4,
+    PARENT_START_ROW = 5,
+    PARENT_TIMEOUT_ROW = 6,
+    PARENT_AUTO_OFF_ROW = 7,
+    PARENT_POWER_ON_ROW = 8,
+    PARENT_EQUALIZER_ROW = 9,
+    PARENT_LYRICS_ROW = 10,
+    PARENT_CLOCK_ROW = 11,
+    PARENT_DATE_TIME_ROW = 12,
+    PARENT_FOLDERS_ROW = 13,
+    PARENT_RESCAN_ROW = 14,
+    PARENT_USB_MODE_ROW = 15,
+    PARENT_USB_PROMPT_ROW = 16,
+    PARENT_LANGUAGE_ROW = 17,
+    PARENT_ABOUT_ROW = 18,
+    PARENT_DIAGNOSTICS_ROW = 19,
+    START_CHOICE_NOW_PLAYING = 1,
+    START_CHOICE_COVERS = 2,
+    START_CHOICE_FOLDERS = 6,
+    DAC_VOLUME_WINDOW_MS = 3000,
     COVER_CENTER_X = 160,
     COVER_CENTER_Y = 60,
     SETTLE_STEPS = 30,
     RED_COVER = 0xF800,
     BLUE_COVER = 0x001F,
-    MUSIC_FAVORITES_INDEX = 8,
     DEFAULT_TIMEOUT_MS = 30000,
     SHORT_TIMEOUT_MS = 10000,
     IDLE_MS = 20000,
@@ -310,11 +310,37 @@ static void the_home_menu_is_the_root(void)
     CHECK_EQUAL(1, app_screen_depth());
 }
 
+static void open_kid_settings(void)
+{
+    hold(KEY_MENU);
+}
+
+static void open_parent_settings(void)
+{
+    hold(KEY_MENU);
+    hold(KEY_MENU);
+}
+
+static void open_top_setting(int index)
+{
+    open_kid_settings();
+    move_down(index);
+    tap(KEY_PLAY);
+}
+
+static void open_parent_setting(int row)
+{
+    open_parent_settings();
+    move_down(row);
+    tap(KEY_PLAY);
+}
+
 static void selecting_music_opens_the_music_menu(void)
 {
-    start_app();
+    start_app_with_library();
+    move_past_shuffle_all();
     tap(KEY_PLAY);
-    CHECK(title_is("Music"));
+    CHECK(title_is("Album Covers"));
     CHECK_EQUAL(2, app_screen_depth());
 }
 
@@ -329,8 +355,7 @@ static void back_returns_to_the_previous_screen(void)
 static void a_long_back_returns_home_from_deep_screens(void)
 {
     start_app();
-    tap(KEY_PLAY);
-    tap(KEY_PLAY);
+    open_parent_settings();
     CHECK_EQUAL(3, app_screen_depth());
     hold_back();
     CHECK_EQUAL(1, app_screen_depth());
@@ -341,9 +366,7 @@ static void the_frame_overlay_is_off_until_enabled_in_diagnostics(void)
     start_app();
     step();
     CHECK(!overlay_visible());
-    move_past_shuffle_all();
-    move_down(HOME_DIAGNOSTICS_INDEX);
-    tap(KEY_PLAY);
+    open_parent_setting(PARENT_DIAGNOSTICS_ROW);
     CHECK(title_is("Diagnostics"));
     move_down(DIAGNOSTICS_FRAME_TIME_INDEX);
     tap(KEY_PLAY);
@@ -410,7 +433,6 @@ static void the_frame_overlay_shows_zero_before_any_block(void)
 static void open_music_entry(int index)
 {
     move_past_shuffle_all();
-    tap(KEY_PLAY);
     move_down(index);
     tap(KEY_PLAY);
 }
@@ -437,22 +459,31 @@ static bool row_shows_a_chevron(int row)
            !columns_have_ink(row, right - chevron - gap, right - chevron);
 }
 
+static void open_artist_albums(void)
+{
+    open_music_entry(MUSIC_ARTISTS_INDEX);
+    tap(KEY_PLAY);
+}
+
 static void album_rows_show_a_chevron_and_track_rows_do_not(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_FOLDERS_INDEX);
     wait_ms(SLIDE_DURATION_MS);
     CHECK(row_shows_a_chevron(1));
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
-    CHECK(!row_shows_a_chevron(1));
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(!row_shows_a_chevron(2));
 }
 
 static void albums_open_from_the_library(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
-    CHECK(title_is("Albums"));
+    open_artist_albums();
+    CHECK(title_is("AC/DC"));
+    move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Back In Black"));
     CHECK_EQUAL(4, app_screen_depth());
@@ -472,10 +503,11 @@ static void an_artist_leads_to_their_albums(void)
 static void back_returns_to_the_previous_list(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_artist_albums();
+    move_down(1);
     tap(KEY_PLAY);
     tap(KEY_BACK);
-    CHECK(title_is("Albums"));
+    CHECK(title_is("AC/DC"));
 }
 
 static void folders_can_be_browsed_down_to_an_album(void)
@@ -487,7 +519,7 @@ static void folders_can_be_browsed_down_to_an_album(void)
     CHECK(title_is("AC DC"));
     tap(KEY_PLAY);
     CHECK(title_is("Back In Black"));
-    CHECK_EQUAL(5, app_screen_depth());
+    CHECK_EQUAL(4, app_screen_depth());
 }
 
 static void without_a_library_the_lists_explain_what_is_missing(void)
@@ -504,7 +536,8 @@ static bool playing_path_is(const char *expected)
 
 static void play_first_album_track(void)
 {
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_artist_albums();
+    move_down(1);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
 }
@@ -522,17 +555,17 @@ static void now_playing_keys_control_the_player(void)
     start_app_with_library();
     play_first_album_track();
     uint8_t volume = fake_hal_audio_volume();
-    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP);
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
     tap(KEY_PLAY);
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
-    hold(KEY_VOLUME_UP);
+    tap(KEY_VOLUME_UP);
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
     CHECK(playing_path_is(HELLS_BELLS_PATH));
     tap(KEY_PLAY);
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
-    hold(KEY_VOLUME_DOWN);
+    tap(KEY_VOLUME_DOWN);
     CHECK(playing_path_is(HELLS_BELLS_PATH));
 }
 
@@ -548,7 +581,7 @@ static void a_folder_listing_starts_with_shuffle_all(void)
     CHECK(title_is("Now Playing"));
     bool started_hells_bells = playing_path_is(HELLS_BELLS_PATH);
     CHECK(started_hells_bells || playing_path_is(SHOOT_TO_THRILL_PATH));
-    hold(KEY_VOLUME_UP);
+    tap(KEY_VOLUME_UP);
     if (started_hells_bells) {
         CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
     } else {
@@ -562,8 +595,8 @@ static void lists_still_move_as_soon_as_a_volume_key_goes_down(void)
     play_first_album_track();
     tap(KEY_BACK);
     tap(KEY_BACK);
-    CHECK(title_is("Albums"));
-    fake_hal_queue_transition(KEY_VOLUME_UP, true, now_ms);
+    CHECK(title_is("AC/DC"));
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
     now_ms += 10;
     step();
     tap(KEY_PLAY);
@@ -616,8 +649,7 @@ static void the_home_menu_shows_now_playing_last_once_a_track_is_loaded(void)
     play_first_album_track();
     hold_back();
     CHECK(title_is("EchoPod"));
-    move_past_shuffle_all();
-    move_down(HOME_NOW_PLAYING_INDEX);
+    move_up(4);
     tap(KEY_PLAY);
     CHECK(title_is("Now Playing"));
 }
@@ -626,37 +658,20 @@ static void the_home_menu_hides_now_playing_with_nothing_loaded(void)
 {
     start_app_with_library();
     move_past_shuffle_all();
-    move_down(HOME_NOW_PLAYING_INDEX + 1);
     tap(KEY_PLAY);
-    CHECK(title_is("Music"));
-}
-
-static void open_top_setting(int index)
-{
-    move_past_shuffle_all();
-    move_down(HOME_SETTINGS_INDEX);
-    tap(KEY_PLAY);
-    move_down(index);
-    tap(KEY_PLAY);
-}
-
-static void open_setting(SettingsGroup group, int row)
-{
-    open_top_setting(SETTINGS_FIRST_GROUP_INDEX + (int)group);
-    move_down(row);
-    tap(KEY_PLAY);
+    CHECK(title_is("Album Covers"));
 }
 
 static void settings_choose_shuffle_and_repeat(void)
 {
     start_app_with_library();
-    open_top_setting(0);
+    open_top_setting(KID_SHUFFLE_ROW);
     CHECK(title_is("Shuffle"));
     move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Settings"));
     CHECK_EQUAL(SHUFFLE_SONGS, app_player_status().shuffle);
-    move_down(SETTINGS_REPEAT_INDEX);
+    move_down(KID_REPEAT_ROW);
     tap(KEY_PLAY);
     CHECK(title_is("Repeat"));
     move_down(2);
@@ -675,7 +690,7 @@ static void brightness_is_applied_and_saved(void)
 {
     start_app_with_library();
     CHECK_EQUAL(settings_defaults().brightness, fake_hal_display_brightness());
-    open_setting(SETTINGS_DISPLAY, DISPLAY_BRIGHTNESS_ROW);
+    open_top_setting(KID_BRIGHTNESS_ROW);
     CHECK(title_is("Brightness"));
     move_down(1);
     tap(KEY_PLAY);
@@ -689,18 +704,18 @@ static void the_equalizer_opens_from_settings_and_is_applied(void)
 {
     start_app_with_library();
     CHECK_EQUAL(0, fake_hal_equalizer().band_count);
-    open_top_setting(SETTINGS_EQUALIZER_INDEX);
+    open_parent_setting(PARENT_EQUALIZER_ROW);
     CHECK(title_is("Equalizer"));
     move_down(2);
     CHECK_EQUAL(2, fake_hal_equalizer().band_count);
     tap(KEY_BACK);
-    CHECK(title_is("Settings"));
+    CHECK(title_is("Parent settings"));
 }
 
 static void gain_is_applied(void)
 {
     start_app_with_library();
-    open_setting(SETTINGS_SOUND, SOUND_GAIN_ROW);
+    open_parent_setting(PARENT_GAIN_ROW);
     move_down(1);
     tap(KEY_PLAY);
     CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
@@ -709,7 +724,7 @@ static void gain_is_applied(void)
 static void saved_settings_are_restored_at_start(void)
 {
     start_app_with_library();
-    open_setting(SETTINGS_DISPLAY, DISPLAY_BRIGHTNESS_ROW);
+    open_top_setting(KID_BRIGHTNESS_ROW);
     move_down(2);
     tap(KEY_PLAY);
     restart_app();
@@ -724,11 +739,11 @@ static Orientation swapping_portrait(void)
 
 static void choose_orientation(Orientation orientation)
 {
-    open_setting(SETTINGS_DISPLAY, DISPLAY_ORIENTATION_ROW);
+    open_parent_setting(PARENT_ORIENTATION_ROW);
     CHECK(title_is("Orientation"));
     move_down((int)orientation);
     tap(KEY_PLAY);
-    CHECK(title_is("Display"));
+    CHECK(title_is("Parent settings"));
 }
 
 static void the_orientation_setting_is_saved(void)
@@ -746,12 +761,12 @@ static void a_swapping_portrait_turns_the_rocker_around_in_lists(void)
     choose_orientation(swapping_portrait());
     tap(KEY_VOLUME_UP);
     tap(KEY_PLAY);
-    CHECK(title_is("Screen timeout"));
+    CHECK(title_is("Swap volume buttons"));
     tap(KEY_BACK);
     tap(KEY_VOLUME_DOWN);
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
-    CHECK(title_is("Animations"));
+    CHECK(title_is("Start screen"));
 }
 
 static void the_other_portrait_and_landscape_keep_the_rocker(void)
@@ -762,7 +777,7 @@ static void the_other_portrait_and_landscape_keep_the_rocker(void)
     choose_orientation(keeping);
     tap(KEY_VOLUME_UP);
     tap(KEY_PLAY);
-    CHECK(title_is("Animations"));
+    CHECK(title_is("Start screen"));
 }
 
 static void dac_press(Key key, uint32_t held_ms)
@@ -790,23 +805,23 @@ static void dac_keys_follow_the_swap_setting(void)
 {
     start_app_with_library();
     app_dac_keys_start();
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, dac_tap(KEY_VOLUME_UP));
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_DOWN, dac_tap(KEY_VOLUME_DOWN));
+    CHECK_EQUAL(APP_DAC_KEY_NEXT, dac_tap(KEY_VOLUME_UP));
+    CHECK_EQUAL(APP_DAC_KEY_PREVIOUS, dac_tap(KEY_VOLUME_DOWN));
     CHECK_EQUAL(APP_DAC_KEY_NONE, app_dac_next_key());
     app_dac_keys_stop();
-    open_setting(SETTINGS_BUTTONS, BUTTONS_SWAP_ROW);
+    open_parent_setting(PARENT_SWAP_ROW);
     CHECK(title_is("Swap volume buttons"));
     move_down(1);
     tap(KEY_PLAY);
     app_dac_keys_start();
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_DOWN, dac_tap(KEY_VOLUME_UP));
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, dac_tap(KEY_VOLUME_DOWN));
+    CHECK_EQUAL(APP_DAC_KEY_PREVIOUS, dac_tap(KEY_VOLUME_UP));
+    CHECK_EQUAL(APP_DAC_KEY_NEXT, dac_tap(KEY_VOLUME_DOWN));
     app_dac_keys_stop();
 }
 
 static void choose_swap(int volume_keys)
 {
-    open_setting(SETTINGS_BUTTONS, BUTTONS_SWAP_ROW);
+    open_parent_setting(PARENT_SWAP_ROW);
     CHECK(title_is("Swap volume buttons"));
     move_down(volume_keys);
     tap(KEY_PLAY);
@@ -817,12 +832,12 @@ static void volume_only_swaps_the_volume_and_keeps_the_lists(void)
     start_app_with_library();
     choose_swap(VOLUME_KEYS_VOLUME_ONLY);
     app_dac_keys_start();
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_DOWN, dac_tap(KEY_VOLUME_UP));
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, dac_tap(KEY_VOLUME_DOWN));
+    CHECK_EQUAL(APP_DAC_KEY_PREVIOUS, dac_tap(KEY_VOLUME_UP));
+    CHECK_EQUAL(APP_DAC_KEY_NEXT, dac_tap(KEY_VOLUME_DOWN));
     app_dac_keys_stop();
     tap(KEY_VOLUME_UP);
     tap(KEY_PLAY);
-    CHECK(title_is("Menu button"));
+    CHECK(title_is("Orientation"));
 }
 
 static void lists_only_swaps_the_lists_and_keeps_the_volume(void)
@@ -830,12 +845,12 @@ static void lists_only_swaps_the_lists_and_keeps_the_volume(void)
     start_app_with_library();
     choose_swap(VOLUME_KEYS_LISTS_ONLY);
     app_dac_keys_start();
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, dac_tap(KEY_VOLUME_UP));
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_DOWN, dac_tap(KEY_VOLUME_DOWN));
+    CHECK_EQUAL(APP_DAC_KEY_NEXT, dac_tap(KEY_VOLUME_UP));
+    CHECK_EQUAL(APP_DAC_KEY_PREVIOUS, dac_tap(KEY_VOLUME_DOWN));
     app_dac_keys_stop();
     tap(KEY_VOLUME_UP);
     tap(KEY_PLAY);
-    CHECK(title_is("Volume buttons"));
+    CHECK(title_is("+/- buttons"));
 }
 
 static void volume_only_in_a_swapping_portrait_raises_the_volume_from_the_top(void)
@@ -845,12 +860,12 @@ static void volume_only_in_a_swapping_portrait_raises_the_volume_from_the_top(vo
     restart_app();
     choose_orientation(swapping_portrait());
     app_dac_keys_start();
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, dac_tap(KEY_VOLUME_UP));
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_DOWN, dac_tap(KEY_VOLUME_DOWN));
+    CHECK_EQUAL(APP_DAC_KEY_NEXT, dac_tap(KEY_VOLUME_UP));
+    CHECK_EQUAL(APP_DAC_KEY_PREVIOUS, dac_tap(KEY_VOLUME_DOWN));
     app_dac_keys_stop();
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
-    CHECK(title_is("Animations"));
+    CHECK(title_is("Start screen"));
 }
 
 static void dac_keys_turn_around_in_a_swapping_portrait(void)
@@ -858,8 +873,8 @@ static void dac_keys_turn_around_in_a_swapping_portrait(void)
     start_app_with_library();
     choose_orientation(swapping_portrait());
     app_dac_keys_start();
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_DOWN, dac_tap(KEY_VOLUME_UP));
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, dac_tap(KEY_VOLUME_DOWN));
+    CHECK_EQUAL(APP_DAC_KEY_PREVIOUS, dac_tap(KEY_VOLUME_UP));
+    CHECK_EQUAL(APP_DAC_KEY_NEXT, dac_tap(KEY_VOLUME_DOWN));
     app_dac_keys_stop();
 }
 
@@ -882,11 +897,11 @@ static void dac_keys_skip_on_a_held_rocker_and_play_pause_on_play(void)
     start_app_with_library();
     app_dac_keys_start();
     dac_press(KEY_VOLUME_UP, 1000);
-    CHECK_EQUAL(APP_DAC_KEY_NEXT, app_dac_next_key());
+    CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, app_dac_next_key());
     dac_release(KEY_VOLUME_UP);
     CHECK_EQUAL(APP_DAC_KEY_NONE, app_dac_next_key());
     dac_press(KEY_VOLUME_DOWN, 1000);
-    CHECK_EQUAL(APP_DAC_KEY_PREVIOUS, app_dac_next_key());
+    CHECK_EQUAL(APP_DAC_KEY_VOLUME_DOWN, app_dac_next_key());
     dac_release(KEY_VOLUME_DOWN);
     CHECK_EQUAL(APP_DAC_KEY_PLAY_PAUSE, dac_tap(KEY_PLAY));
     CHECK_EQUAL(APP_DAC_KEY_NONE, dac_tap(KEY_MENU));
@@ -897,19 +912,56 @@ static void dac_keys_keep_changing_the_volume_when_held_right_after_a_tap(void)
 {
     start_app_with_library();
     app_dac_keys_start();
-    CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, dac_tap(KEY_VOLUME_UP));
+    CHECK_EQUAL(APP_DAC_KEY_NEXT, dac_tap(KEY_VOLUME_UP));
     dac_press(KEY_VOLUME_UP, 1000);
     CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, app_dac_next_key());
-    now_ms += 120;
-    fake_hal_set_milliseconds(now_ms);
+    fake_hal_set_milliseconds(now_ms + 130);
+    now_ms += 130;
     CHECK_EQUAL(APP_DAC_KEY_VOLUME_UP, app_dac_next_key());
     dac_release(KEY_VOLUME_UP);
-    now_ms += DAC_VOLUME_WINDOW_MS;
-    fake_hal_set_milliseconds(now_ms);
-    dac_press(KEY_VOLUME_UP, 1000);
-    CHECK_EQUAL(APP_DAC_KEY_NEXT, app_dac_next_key());
-    dac_release(KEY_VOLUME_UP);
+    dac_press(KEY_VOLUME_DOWN, 1000);
+    CHECK_EQUAL(APP_DAC_KEY_VOLUME_DOWN, app_dac_next_key());
+    dac_release(KEY_VOLUME_DOWN);
     app_dac_keys_stop();
+}
+
+static void dac_keys_respect_a_lowered_max_volume_limit(void)
+{
+    start_app_with_library();
+    open_parent_setting(PARENT_MAX_VOLUME_ROW);
+    CHECK(title_is("Max volume"));
+    move_up(3);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(20, fake_hal_dac_max_volume());
+    CHECK_EQUAL(20, fake_hal_audio_max_volume());
+    app_remember_dac_volume(45);
+    Settings decoded;
+    HalFile stored;
+    uint8_t raw[SETTINGS_FILE_SIZE];
+    CHECK(hal_file_open(&stored, SETTINGS_STORE_PATH));
+    CHECK(hal_file_read(stored, 0, raw, sizeof raw));
+    hal_file_close(&stored);
+    CHECK(settings_decode(raw, sizeof raw, &decoded));
+    CHECK_EQUAL(20, decoded.dac_volume);
+
+    hold_back();
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_BACK);
+    open_parent_setting(PARENT_DIAGNOSTICS_ROW);
+    CHECK(title_is("Diagnostics"));
+    tap(KEY_PLAY);
+    tap(KEY_MENU);
+    CHECK(!title_is("Now Playing"));
+    hold(KEY_BACK);
+    CHECK(title_is("Diagnostics"));
+    move_down(9);
+    tap(KEY_PLAY);
+    CHECK(title_is("Bluetooth"));
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_BACK);
+    CHECK(title_is("Settings"));
 }
 
 static void dac_keys_leave_on_a_long_back_press_and_then_serve_the_screens_again(void)
@@ -972,18 +1024,18 @@ static void the_usb_choice_lights_the_screen_and_keeps_the_audio_served(void)
 static void the_last_setting_asks_whether_to_prompt_on_usb(void)
 {
     start_app_with_library();
-    CHECK(fake_hal_usb_prompt());
-    open_setting(SETTINGS_SYSTEM, SYSTEM_USB_PROMPT_ROW);
-    CHECK(title_is("Ask when connected"));
-    move_down(1);
-    tap(KEY_PLAY);
-    CHECK(title_is("System"));
     CHECK(!fake_hal_usb_prompt());
+    open_parent_setting(PARENT_USB_PROMPT_ROW);
+    CHECK(title_is("Ask when connected"));
+    move_up(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Parent settings"));
+    CHECK(fake_hal_usb_prompt());
     Settings settings;
     CHECK(saved_settings(&settings));
-    CHECK_EQUAL(USB_PROMPT_OFF, settings.options[OPTION_USB_PROMPT]);
+    CHECK_EQUAL(USB_PROMPT_ON, settings.options[OPTION_USB_PROMPT]);
     restart_app();
-    CHECK(!fake_hal_usb_prompt());
+    CHECK(fake_hal_usb_prompt());
 }
 
 static bool drew_the_bottom_of_a_portrait_screen(void)
@@ -1025,7 +1077,7 @@ static bool toast_is(const char *expected);
 static void the_chosen_language_is_loaded_when_the_app_starts_again(void)
 {
     start_app_with_library();
-    open_setting(SETTINGS_SYSTEM, SYSTEM_LANGUAGE_ROW);
+    open_parent_setting(PARENT_LANGUAGE_ROW);
     CHECK(title_is("Language"));
     move_down((int)LANGUAGE_GERMAN);
     tap(KEY_PLAY);
@@ -1054,7 +1106,7 @@ static void choosing_landscape_again_turns_the_screen_back(void)
     tap(KEY_PLAY);
     step();
     CHECK_EQUAL(HAL_DISPLAY_LANDSCAPE, fake_hal_display_rotation());
-    CHECK(title_is("Display"));
+    CHECK(title_is("Parent settings"));
 }
 
 static void the_rocker_stays_turned_around_after_a_restart(void)
@@ -1062,8 +1114,9 @@ static void the_rocker_stays_turned_around_after_a_restart(void)
     start_app_with_library();
     choose_orientation(swapping_portrait());
     restart_app();
-    tap(KEY_VOLUME_DOWN);
-    tap(KEY_VOLUME_DOWN);
+    for (int count = 0; count < 5; count++) {
+        tap(KEY_VOLUME_DOWN);
+    }
     tap(KEY_PLAY);
     CHECK(title_is("Settings"));
 }
@@ -1077,8 +1130,8 @@ static void a_new_screen_slides_in_from_the_right(void)
 {
     start_app();
     step();
-    tap(KEY_PLAY);
-    CHECK(title_is("Music"));
+    open_kid_settings();
+    CHECK(title_is("Settings"));
     CHECK(scrollbar_probe() != DEFAULT_THEME.colors->scrollbar_thumb);
     wait_ms(SLIDE_DURATION_MS / 2);
     CHECK(scrollbar_probe() != DEFAULT_THEME.colors->scrollbar_thumb);
@@ -1090,7 +1143,7 @@ static void going_back_slides_the_screen_out_to_the_right(void)
 {
     start_app();
     step();
-    tap(KEY_PLAY);
+    open_kid_settings();
     wait_ms(SLIDE_DURATION_MS);
     tap(KEY_BACK);
     CHECK(title_is("EchoPod"));
@@ -1199,7 +1252,7 @@ static void after_a_timeout_volume_changes_without_waking(void)
     uint8_t volume = app_player_status().volume;
     wait_ms(DEFAULT_TIMEOUT_MS);
     CHECK(!fake_hal_display_on());
-    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP);
     CHECK_EQUAL(volume + 1, app_player_status().volume);
     CHECK(!fake_hal_display_on());
 }
@@ -1207,7 +1260,7 @@ static void after_a_timeout_volume_changes_without_waking(void)
 static void the_timeout_setting_is_used(void)
 {
     start_app();
-    open_setting(SETTINGS_DISPLAY, DISPLAY_TIMEOUT_ROW);
+    open_parent_setting(PARENT_TIMEOUT_ROW);
     CHECK(title_is("Screen timeout"));
     move_up(2);
     tap(KEY_PLAY);
@@ -1224,13 +1277,13 @@ static void with_the_screen_off_media_keys_keep_working(void)
     tap(KEY_POWER);
     CHECK(!fake_hal_display_on());
     uint8_t volume = app_player_status().volume;
-    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP);
     CHECK_EQUAL(volume + 1, app_player_status().volume);
     tap(KEY_PLAY);
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
     tap(KEY_PLAY);
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
-    hold(KEY_VOLUME_UP);
+    tap(KEY_VOLUME_UP);
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
     const char *title = app_screen_title();
     tap(KEY_MENU);
@@ -1284,8 +1337,11 @@ static void a_volume_hold_under_a_second_changes_the_volume(void)
     play_first_album_track();
     uint8_t volume = fake_hal_audio_volume();
     hold_for(KEY_VOLUME_UP, 800);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    hold_for(KEY_VOLUME_UP, 1000);
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
-    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
 }
 
 static void keys_are_ignored_while_saying_goodbye(void)
@@ -1308,7 +1364,7 @@ static void the_splash_ignores_keys_until_it_ends(void)
     CHECK(title_is("EchoPod"));
     wait_ms(SPLASH_MS);
     tap(KEY_PLAY);
-    CHECK(title_is("Music"));
+    CHECK(title_is("No library"));
 }
 
 static void the_splash_draws_over_the_home_screen(void)
@@ -1344,7 +1400,7 @@ static void without_a_card_the_lists_ask_for_one(void)
 static void without_a_card_a_setting_change_asks_for_one(void)
 {
     start_without_a_card();
-    open_setting(SETTINGS_LIBRARY, LIBRARY_LYRICS_ROW);
+    open_parent_setting(PARENT_LYRICS_ROW);
     move_down(1);
     tap(KEY_PLAY);
     CHECK(toast_is("Insert a microSD card to save settings"));
@@ -1373,7 +1429,7 @@ static void music_folders_leaves_an_unticked_folder_out_of_the_rescan(void)
     CHECK(toast_is("Library: 0 tracks"));
     CHECK_EQUAL(1, fake_hal_watched_dir_opens());
     home_has_shuffle = false;
-    open_setting(SETTINGS_LIBRARY, LIBRARY_FOLDERS_ROW);
+    open_parent_setting(PARENT_FOLDERS_ROW);
     CHECK(title_is("Music folders"));
     move_down(1);
     tap(KEY_PLAY);
@@ -1404,7 +1460,7 @@ static void toggling_music_folders_again_and_again_keeps_rescanning(void)
     fake_hal_add_file(MUSIC_CHECK_PATH, NULL, 4096);
     int held = fake_hal_open_files();
     for (int cycle = 0; cycle < 6; cycle++) {
-        open_setting(SETTINGS_LIBRARY, LIBRARY_FOLDERS_ROW);
+        open_parent_setting(PARENT_FOLDERS_ROW);
         CHECK(title_is("Music folders"));
         move_down(1);
         tap(KEY_PLAY);
@@ -1438,7 +1494,7 @@ static void a_missing_library_file_on_a_full_card_says_there_is_no_room(void)
 static void rescanning_without_a_card_says_so(void)
 {
     start_app_with_library();
-    open_setting(SETTINGS_LIBRARY, LIBRARY_RESCAN_ROW);
+    open_parent_setting(PARENT_RESCAN_ROW);
     step();
     CHECK_EQUAL(0, fake_hal_scratch_borrow_count());
     CHECK(toast_is("No music found on the card"));
@@ -1691,7 +1747,7 @@ static void the_sleep_timer_turns_the_player_off(void)
     start_app_with_library();
     fake_hal_set_battery(
         (HalBattery){.known = true, .percent = 80, .millivolts = 3900, .usb_power = true});
-    open_top_setting(SETTINGS_SLEEP_INDEX);
+    open_top_setting(KID_SLEEP_ROW);
     CHECK(title_is("Sleep timer"));
     move_down(1);
     tap(KEY_PLAY);
@@ -1798,13 +1854,15 @@ static void an_empty_battery_on_usb_power_keeps_playing(void)
 
 static void open_albums_and_hold_the_first(void)
 {
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_artist_albums();
+    move_down(1);
     hold(KEY_PLAY);
 }
 
 static void open_first_album(void)
 {
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_artist_albums();
+    move_down(1);
     tap(KEY_PLAY);
 }
 
@@ -1882,10 +1940,11 @@ static void holding_play_on_an_album_adds_it_to_favorites(void)
 {
     start_app_with_library();
     open_albums_and_hold_the_first();
-    CHECK(title_is("Albums"));
+    CHECK(title_is("AC/DC"));
     CHECK(toast_is("Added to Favorites"));
-    tap(KEY_BACK);
-    move_down(MUSIC_FAVORITES_INDEX - MUSIC_ALBUMS_INDEX);
+    hold_back();
+    CHECK(title_is("EchoPod"));
+    move_up(2);
     tap(KEY_PLAY);
     CHECK(title_is("Favorites"));
     tap(KEY_PLAY);
@@ -1896,13 +1955,18 @@ static void holding_play_in_favorites_removes_the_album(void)
 {
     start_app_with_library();
     open_albums_and_hold_the_first();
-    tap(KEY_BACK);
-    move_down(MUSIC_FAVORITES_INDEX - MUSIC_ALBUMS_INDEX);
+    hold_back();
+    move_up(2);
     tap(KEY_PLAY);
+    CHECK(title_is("Favorites"));
     hold(KEY_PLAY);
     CHECK(toast_is("Removed from Favorites"));
     tap(KEY_PLAY);
     CHECK(title_is("Favorites"));
+    tap(KEY_BACK);
+    CHECK(title_is("EchoPod"));
+    tap(KEY_PLAY);
+    CHECK(title_is("Playlists"));
 }
 
 static void favorites_survive_a_restart(void)
@@ -1910,7 +1974,10 @@ static void favorites_survive_a_restart(void)
     start_app_with_library();
     open_albums_and_hold_the_first();
     restart_app();
-    open_music_entry(MUSIC_FAVORITES_INDEX);
+    move_past_shuffle_all();
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Favorites"));
     tap(KEY_PLAY);
     CHECK(title_is("Back In Black"));
 }
@@ -1936,7 +2003,7 @@ static void holding_play_on_a_folder_adds_it_to_playlists(void)
     CHECK(title_is("Folders"));
     CHECK(toast_is("Added to Playlists"));
     tap(KEY_BACK);
-    move_down(MUSIC_PLAYLISTS_INDEX - MUSIC_FOLDERS_INDEX);
+    move_up(MUSIC_FOLDERS_INDEX - MUSIC_PLAYLISTS_INDEX);
     tap(KEY_PLAY);
     CHECK(title_is("Playlists"));
     tap(KEY_PLAY);
@@ -1957,7 +2024,7 @@ static void holding_play_on_a_folder_in_playlists_removes_it(void)
     start_app_with_library();
     open_folders_and_hold_the_first();
     tap(KEY_BACK);
-    move_down(MUSIC_PLAYLISTS_INDEX - MUSIC_FOLDERS_INDEX);
+    move_up(MUSIC_FOLDERS_INDEX - MUSIC_PLAYLISTS_INDEX);
     tap(KEY_PLAY);
     hold(KEY_PLAY);
     CHECK(toast_is("Removed from Playlists"));
@@ -1986,29 +2053,27 @@ static void playlists_open_from_the_music_menu(void)
     CHECK(playing_path_is(SHOOTS_PATH));
 }
 
-static void start_with(StartScreen start)
+static void start_with_choice(int choice_index)
 {
     start_app_with_library();
-    open_setting(SETTINGS_LIBRARY, LIBRARY_START_ROW);
+    open_parent_setting(PARENT_START_ROW);
     CHECK(title_is("Start screen"));
-    move_down((int)start);
+    move_down(choice_index);
     tap(KEY_PLAY);
     restart_app();
 }
 
 static void the_start_screen_setting_opens_albums(void)
 {
-    start_with(START_ALBUMS);
-    CHECK(title_is("Albums"));
-    tap(KEY_BACK);
-    CHECK(title_is("Music"));
+    start_with_choice(START_CHOICE_FOLDERS);
+    CHECK(title_is("Folders"));
     tap(KEY_BACK);
     CHECK(title_is("EchoPod"));
 }
 
 static void the_start_screen_setting_opens_now_playing(void)
 {
-    start_with(START_NOW_PLAYING);
+    start_with_choice(START_CHOICE_NOW_PLAYING);
     CHECK(title_is("Now Playing"));
     CHECK_EQUAL(2, app_screen_depth());
 }
@@ -2024,9 +2089,9 @@ static void cover_flow_opens_from_the_music_menu(void)
 {
     start_app_with_library();
     open_music_entry(MUSIC_COVER_FLOW_INDEX);
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
     tap(KEY_BACK);
-    CHECK(title_is("Music"));
+    CHECK(title_is("EchoPod"));
 }
 
 static void cover_flow_needs_a_library(void)
@@ -2064,7 +2129,9 @@ static void cover_flow_starts_at_the_playing_album(void)
     start_app_with_library();
     play_first_album_track();
     hold_back();
-    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    move_up(2);
+    tap(KEY_PLAY);
+    CHECK(title_is("Album Covers"));
     tap(KEY_PLAY);
     CHECK(title_is("Back In Black"));
 }
@@ -2075,7 +2142,7 @@ static void cover_flow_starts_with_a_random_album(void)
     open_music_entry(MUSIC_COVER_FLOW_INDEX);
     move_up(1);
     settle();
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
     tap(KEY_PLAY);
     CHECK(title_is("Now Playing"));
     PlayerStatus status = app_player_status();
@@ -2089,40 +2156,36 @@ static void holding_play_in_cover_flow_toggles_a_favorite(void)
     open_music_entry(MUSIC_COVER_FLOW_INDEX);
     hold(KEY_PLAY);
     CHECK(toast_is("Added to Favorites"));
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
 }
+
+static void start_app_with_settings(const Settings *settings);
 
 static void start_with_folder_flows(void)
 {
-    start_app_with_library();
-    open_setting(SETTINGS_LIBRARY, LIBRARY_FOLDER_VIEW_ROW);
-    CHECK(title_is("Folders & playlists"));
-    move_down(1);
-    tap(KEY_PLAY);
-    Settings settings;
-    CHECK(saved_settings(&settings));
-    CHECK_EQUAL(1, settings.options[OPTION_FOLDER_VIEW]);
-    restart_app();
+    Settings settings = settings_defaults();
+    settings.options[OPTION_FOLDER_VIEW] = 1;
+    start_app_with_settings(&settings);
 }
 
 static void folders_open_as_cover_flow_of_their_subfolders(void)
 {
     start_with_folder_flows();
     open_music_entry(MUSIC_FOLDERS_INDEX);
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
     settle();
     CHECK_EQUAL(RED_COVER, fake_hal_pixel(COVER_CENTER_X, COVER_CENTER_Y));
     tap(KEY_PLAY);
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
     move_down(1);
     settle();
     CHECK_EQUAL(BLUE_COVER, fake_hal_pixel(COVER_CENTER_X, COVER_CENTER_Y));
     tap(KEY_PLAY);
     CHECK(title_is("High Voltage"));
     tap(KEY_BACK);
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
     tap(KEY_BACK);
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
     move_down(2);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
@@ -2130,7 +2193,7 @@ static void folders_open_as_cover_flow_of_their_subfolders(void)
     tap(KEY_BACK);
     tap(KEY_BACK);
     tap(KEY_BACK);
-    CHECK(title_is("Music"));
+    CHECK(title_is("EchoPod"));
 }
 
 static void folders_stay_lists_by_default(void)
@@ -2145,10 +2208,10 @@ static void holding_play_in_folder_cover_flow_adds_the_folder_to_playlists(void)
     start_with_folder_flows();
     open_music_entry(MUSIC_FOLDERS_INDEX);
     hold(KEY_PLAY);
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
     CHECK(toast_is("Added to Playlists"));
     tap(KEY_BACK);
-    move_down(MUSIC_PLAYLISTS_INDEX - MUSIC_FOLDERS_INDEX);
+    move_up(MUSIC_FOLDERS_INDEX - MUSIC_PLAYLISTS_INDEX);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     CHECK(title_is("AC DC"));
@@ -2162,7 +2225,7 @@ static void playlists_open_as_cover_flow_of_their_albums(void)
     open_music_entry(MUSIC_PLAYLISTS_INDEX);
     CHECK(title_is("Playlists"));
     tap(KEY_PLAY);
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
     tap(KEY_PLAY);
     CHECK(title_is("This Won't Be The Last Time"));
     tap(KEY_BACK);
@@ -2187,7 +2250,7 @@ static void a_playlist_flow_joins_neighbouring_tracks_of_one_album(void)
     open_music_entry(MUSIC_PLAYLISTS_INDEX);
     move_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Cover Flow"));
+    CHECK(title_is("Album Covers"));
     tap(KEY_PLAY);
     CHECK(title_is("Back In Black"));
     tap(KEY_BACK);
@@ -2211,8 +2274,7 @@ static void a_playlist_flow_starts_at_the_playing_album(void)
     start_with_folder_flows();
     play_first_album_track();
     hold_back();
-    tap(KEY_PLAY);
-    move_down(MUSIC_PLAYLISTS_INDEX - MUSIC_ALBUMS_INDEX);
+    move_up(1);
     tap(KEY_PLAY);
     CHECK(title_is("Playlists"));
     tap(KEY_PLAY);
@@ -2323,12 +2385,18 @@ static void now_playing_shows_the_album_cover(void)
     CHECK_EQUAL(0xF800, cover_probe());
 }
 
+static void open_album_without_cover(void)
+{
+    open_music_entry(MUSIC_ARTISTS_INDEX);
+    move_down(1);
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+}
+
 static void now_playing_without_a_cover_keeps_the_text_layout(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
-    move_down(1);
-    tap(KEY_PLAY);
+    open_album_without_cover();
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
     step();
@@ -2380,11 +2448,11 @@ static void play_opens_a_menu_row_while_the_key_is_still_down(void)
     fake_hal_queue_transition(KEY_PLAY, true, now_ms);
     now_ms += 10;
     step();
-    CHECK(title_is("Music"));
+    CHECK(title_is("No library"));
     fake_hal_queue_transition(KEY_PLAY, false, now_ms);
     now_ms += 10;
     step();
-    CHECK(title_is("Music"));
+    CHECK(title_is("No library"));
 }
 
 static void moving_the_selection_sends_only_part_of_the_screen(void)
@@ -2450,9 +2518,7 @@ static void the_key_test_stays_open_after_waking(void)
     start_app_with_library();
     play_first_album_track();
     hold_back();
-    move_past_shuffle_all();
-    move_down(HOME_DIAGNOSTICS_INDEX);
-    tap(KEY_PLAY);
+    open_parent_setting(PARENT_DIAGNOSTICS_ROW);
     move_down(DIAGNOSTICS_KEY_TEST_INDEX);
     tap(KEY_PLAY);
     CHECK(title_is("Key test"));
@@ -2486,9 +2552,7 @@ static void waking_while_paused_keeps_the_screen(void)
 
 static void open_diagnostics_row(int index)
 {
-    move_past_shuffle_all();
-    move_down(HOME_DIAGNOSTICS_INDEX);
-    tap(KEY_PLAY);
+    open_parent_setting(PARENT_DIAGNOSTICS_ROW);
     move_down(index);
 }
 
@@ -2619,24 +2683,19 @@ static void played_songs_go_to_the_listen_history_with_a_mark_for_usb(void)
 static void the_clock_is_under_display_and_date_time_under_system(void)
 {
     start_app_with_library();
-    open_setting(SETTINGS_DISPLAY, DISPLAY_CLOCK_ROW);
+    open_parent_setting(PARENT_CLOCK_ROW);
     CHECK(title_is("Clock"));
     move_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Display"));
+    CHECK(title_is("Parent settings"));
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(CLOCK_ON, settings.options[OPTION_CLOCK]);
-    tap(KEY_BACK);
-    CHECK(title_is("Settings"));
-    move_down(SETTINGS_SYSTEM - SETTINGS_DISPLAY);
-    tap(KEY_PLAY);
-    CHECK(title_is("System"));
-    move_down(SYSTEM_DATE_TIME_ROW);
+    move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Date & time"));
     tap(KEY_BACK);
-    CHECK(title_is("System"));
+    CHECK(title_is("Parent settings"));
     tap(KEY_BACK);
     CHECK(title_is("Settings"));
 }
@@ -2644,10 +2703,10 @@ static void the_clock_is_under_display_and_date_time_under_system(void)
 static void back_leaves_a_setting_then_its_group_then_settings(void)
 {
     start_app_with_library();
-    open_setting(SETTINGS_SOUND, SOUND_GAIN_ROW);
+    open_parent_setting(PARENT_GAIN_ROW);
     CHECK(title_is("Gain"));
     tap(KEY_BACK);
-    CHECK(title_is("Sound"));
+    CHECK(title_is("Parent settings"));
     tap(KEY_BACK);
     CHECK(title_is("Settings"));
     tap(KEY_BACK);
@@ -2656,34 +2715,35 @@ static void back_leaves_a_setting_then_its_group_then_settings(void)
 
 static void the_replay_gain_setting_reaches_the_audio_driver(void)
 {
-    start_app_with_library();
+    Settings tainted = settings_defaults();
+    tainted.options[OPTION_REPLAY_GAIN] = REPLAY_GAIN_ALBUM;
+    tainted.options[OPTION_BLUETOOTH_LEVEL] = BLUETOOTH_LEVEL_LOUDER;
+    tainted.options[OPTION_MENU_KEY] = MENU_KEY_NEXT;
+    tainted.output = OUTPUT_BALANCED;
+    tainted.balance = 5;
+    tainted.filter = 3;
+    start_app_with_settings(&tainted);
     CHECK_EQUAL(HAL_REPLAY_GAIN_OFF, fake_hal_audio_replay_gain().mode);
-    open_setting(SETTINGS_SOUND, SOUND_REPLAY_GAIN_ROW);
-    CHECK(title_is("ReplayGain"));
-    move_down(REPLAY_GAIN_ALBUM);
-    tap(KEY_PLAY);
-    CHECK_EQUAL(HAL_REPLAY_GAIN_ALBUM, fake_hal_audio_replay_gain().mode);
-    Settings settings;
-    CHECK(saved_settings(&settings));
-    CHECK_EQUAL(REPLAY_GAIN_ALBUM, settings.options[OPTION_REPLAY_GAIN]);
-    restart_app();
-    CHECK_EQUAL(HAL_REPLAY_GAIN_ALBUM, fake_hal_audio_replay_gain().mode);
+    CHECK_EQUAL(HAL_AUDIO_BLUETOOTH_STANDARD, fake_hal_audio_bluetooth_level());
+    CHECK_EQUAL(HAL_AUDIO_OUTPUT_AUTO, fake_hal_audio_output());
+    CHECK_EQUAL(SETTINGS_BALANCE_CENTER, fake_hal_audio_balance());
+    CHECK_EQUAL(0, fake_hal_audio_filter());
 }
 
 static void settings_and_its_groups_keep_their_selected_rows(void)
 {
     start_app_with_library();
-    open_setting(SETTINGS_DISPLAY, DISPLAY_BRIGHTNESS_ROW);
+    open_parent_setting(PARENT_GAIN_ROW);
     tap(KEY_BACK);
     tap(KEY_BACK);
     tap(KEY_BACK);
     CHECK(title_is("EchoPod"));
-    tap(KEY_PLAY);
+    open_kid_settings();
     CHECK(title_is("Settings"));
+    hold(KEY_MENU);
+    CHECK(title_is("Parent settings"));
     tap(KEY_PLAY);
-    CHECK(title_is("Display"));
-    tap(KEY_PLAY);
-    CHECK(title_is("Brightness"));
+    CHECK(title_is("Gain"));
 }
 
 static void holding_menu_opens_settings_once(void)
@@ -2691,11 +2751,31 @@ static void holding_menu_opens_settings_once(void)
     start_app_with_library();
     hold(KEY_MENU);
     CHECK(title_is("Settings"));
-    move_down(SETTINGS_FIRST_GROUP_INDEX + (int)SETTINGS_BUTTONS);
+    move_down(KID_BRIGHTNESS_ROW);
     tap(KEY_PLAY);
-    CHECK(title_is("Buttons"));
+    CHECK(title_is("Brightness"));
     hold(KEY_MENU);
-    CHECK(title_is("Buttons"));
+    CHECK(title_is("Brightness"));
+    tap(KEY_BACK);
+    CHECK(title_is("Settings"));
+    hold(KEY_MENU);
+    CHECK(title_is("Parent settings"));
+    hold(KEY_MENU);
+    CHECK(title_is("Parent settings"));
+    hold_back();
+    play_first_album_track();
+    hold_back();
+    open_parent_settings();
+    CHECK(title_is("Parent settings"));
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_BACK);
+    CHECK(title_is("Settings"));
+    open_parent_settings();
+    CHECK(title_is("Parent settings"));
+    tap(KEY_POWER);
+    tap(KEY_POWER);
+    CHECK(title_is("Now Playing"));
     tap(KEY_BACK);
     CHECK(title_is("Settings"));
 }
@@ -2703,11 +2783,11 @@ static void holding_menu_opens_settings_once(void)
 static void the_light_theme_lightens_the_screens_and_keeps_the_accent(void)
 {
     start_app_with_library();
-    open_setting(SETTINGS_DISPLAY, DISPLAY_THEME_ROW);
+    open_top_setting(KID_THEME_ROW);
     CHECK(title_is("Theme"));
     move_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Display"));
+    CHECK(title_is("Settings"));
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(THEME_LIGHT, settings.options[OPTION_THEME]);
@@ -2727,7 +2807,7 @@ typedef struct ThemeSetup {
 
 static void start_app_with_settings(const Settings *settings)
 {
-    static uint8_t bytes[SETTINGS_FILE_SIZE];
+    uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(settings, bytes);
     uint32_t size = 0;
     uint32_t covers_size = 0;
@@ -2736,7 +2816,7 @@ static void start_app_with_settings(const Settings *settings)
     fake_hal_reset();
     fake_hal_add_file("/.echo/library.db", library, size);
     fake_hal_add_file("/.echo/covers.bin", covers, covers_size);
-    fake_hal_add_file(SETTINGS_STORE_PATH, bytes, sizeof bytes);
+    hal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes);
     now_ms = START_MS;
     fake_hal_set_milliseconds(now_ms);
     launch();
@@ -2807,10 +2887,10 @@ static void every_theme_redraws_the_screen_in_its_own_background(void)
 static void choosing_a_theme_redraws_the_screen_in_the_new_background(void)
 {
     start_app_with_library();
-    open_setting(SETTINGS_DISPLAY, DISPLAY_THEME_ROW);
+    open_top_setting(KID_THEME_ROW);
     move_down(THEME_FJORD);
     tap(KEY_PLAY);
-    CHECK(title_is("Display"));
+    CHECK(title_is("Settings"));
     Theme fjord = styled_theme(false, (StyledChoice){.theme = THEME_FJORD});
     CHECK_EQUAL(fjord.colors->background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
 }
@@ -2821,10 +2901,10 @@ static void every_theme_change_redraws_with_a_large_status_bar(void)
         start_app_with_theme(
             (ThemeSetup){.choice = {.theme = theme}, .status_bar = STATUS_BAR_LARGE});
         step();
-        open_setting(SETTINGS_DISPLAY, DISPLAY_THEME_ROW);
+        open_top_setting(KID_THEME_ROW);
         move_down(2);
         tap(KEY_PLAY);
-        CHECK(title_is("Display"));
+        CHECK(title_is("Settings"));
         Theme chosen = styled_theme(false, (StyledChoice){.theme = theme + 2});
         CHECK_EQUAL(chosen.colors->background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
     }
@@ -2989,24 +3069,20 @@ static void the_flat_highlight_changes_only_gradient_themes(void)
     CHECK(!takes_highlight(THEME_NEON));
 }
 
-static void choose_option(int option)
-{
-    tap(KEY_PLAY);
-    move_down(option);
-    tap(KEY_PLAY);
-    CHECK(title_is("Display"));
-}
-
 static void choosing_a_theme_leaves_the_stored_accent_and_highlight_untouched(void)
 {
-    start_app_with_library();
-    open_top_setting(SETTINGS_FIRST_GROUP_INDEX + (int)SETTINGS_DISPLAY);
-    move_down(DISPLAY_ACCENT_ROW);
-    choose_option(3);
-    move_down(DISPLAY_HIGHLIGHT_ROW - DISPLAY_ACCENT_ROW);
-    choose_option(1);
-    move_up(DISPLAY_HIGHLIGHT_ROW - DISPLAY_THEME_ROW);
-    choose_option(THEME_NEON);
+    Settings initial = settings_defaults();
+    initial.options[OPTION_HIGHLIGHT] = 1;
+    start_app_with_settings(&initial);
+    open_top_setting(KID_ACCENT_ROW);
+    move_down(3);
+    tap(KEY_PLAY);
+    CHECK(title_is("Settings"));
+    move_up(KID_ACCENT_ROW - KID_THEME_ROW);
+    tap(KEY_PLAY);
+    move_down(THEME_NEON);
+    tap(KEY_PLAY);
+    CHECK(title_is("Settings"));
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(THEME_NEON, settings.options[OPTION_THEME]);
@@ -3091,15 +3167,9 @@ static void an_unknown_theme_falls_back_to_dark(void)
 
 static void a_large_status_bar_grows_the_portrait_status_band(void)
 {
-    start_app_with_library();
-    open_setting(SETTINGS_DISPLAY, DISPLAY_STATUS_BAR_ROW);
-    CHECK(title_is("Portrait status bar"));
-    move_down(1);
-    tap(KEY_PLAY);
-    CHECK(title_is("Display"));
-    Settings settings;
-    CHECK(saved_settings(&settings));
-    CHECK_EQUAL(STATUS_BAR_LARGE, settings.options[OPTION_STATUS_BAR]);
+    Settings initial = settings_defaults();
+    initial.options[OPTION_STATUS_BAR] = STATUS_BAR_LARGE;
+    start_app_with_settings(&initial);
     Theme portrait = default_theme_for(true);
     Theme large = portrait;
     default_theme_enlarge_status(&large);
@@ -3119,11 +3189,11 @@ static void power_on_hold_is_asked_for_at_the_next_start(void)
 {
     start_app_with_library();
     CHECK(!fake_hal_start_hold_required());
-    open_setting(SETTINGS_BUTTONS, BUTTONS_POWER_ON_ROW);
+    open_parent_setting(PARENT_POWER_ON_ROW);
     CHECK(title_is("Power on"));
     move_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Buttons"));
+    CHECK(title_is("Parent settings"));
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(POWER_ON_HOLD, settings.options[OPTION_POWER_ON]);
@@ -3161,7 +3231,7 @@ static void lyrics_in_capitals_are_found_and_the_setting_hides_them(void)
     play_first_album_track();
     CHECK(app_now_playing_lyric() != NULL);
     hold_back();
-    open_setting(SETTINGS_LIBRARY, LIBRARY_LYRICS_ROW);
+    open_parent_setting(PARENT_LYRICS_ROW);
     CHECK(title_is("Lyrics"));
     move_down(1);
     tap(KEY_PLAY);
@@ -3286,9 +3356,7 @@ static void play_for_shot(ShotState state)
                           sizeof HELLS_BELLS_LYRICS - 1);
     }
     if (state == SHOT_NO_COVER) {
-        open_music_entry(MUSIC_ALBUMS_INDEX);
-        move_down(SHOT_SECOND_ALBUM);
-        tap(KEY_PLAY);
+        open_album_without_cover();
         tap(KEY_PLAY);
     } else {
         play_first_album_track();
@@ -3311,7 +3379,7 @@ static void reach_shot_state(ShotState state)
         move_down(2);
         break;
     case SHOT_VOLUME:
-        tap(KEY_VOLUME_UP);
+        hold(KEY_VOLUME_UP);
         break;
     case SHOT_BADGE:
         tap(KEY_PLAY);
@@ -3350,9 +3418,9 @@ static uint32_t shot_hash(ShotSetup setup)
 }
 
 static const uint32_t STANDARD_SHOT_HASHES[SHOT_LAYOUT_COUNT][SHOT_STATE_COUNT] = {
-    {0xD85EFC32U, 0xB6900B31U, 0x5C6D94A2U, 0xEEF8309CU, 0x02C98651U, 0xB9B220AEU, 0xF2A5A9BCU},
-    {0x6AAFCF5FU, 0x4399E6B7U, 0x64CAA383U, 0x15AB758AU, 0x0E3E4DDFU, 0xD613A892U, 0x1ECD6D48U},
-    {0x8F200FC4U, 0x0FD22AA3U, 0xB65AB530U, 0x0925EE81U, 0x426118CBU, 0x7E22F99DU, 0x18AF1BF7U},
+    {0xF7965A96U, 0x6E1EA0A5U, 0x193828CEU, 0xAF98C71CU, 0xB7CBA55DU, 0x2EC41ED8U, 0x5AF0B3E5U},
+    {0xE015CEAFU, 0xFD351D77U, 0xC4C9D3DFU, 0x2C11F169U, 0x7DEAB82FU, 0x942C56CFU, 0x7FC2E885U},
+    {0xF19FF1B4U, 0x5C85D8DBU, 0xAF772128U, 0x2BF4E736U, 0x84E8A9B3U, 0xCE4DD114U, 0x1A9240AAU},
 };
 
 static void the_standard_now_playing_keeps_its_pixels(void)
@@ -3365,24 +3433,62 @@ static void the_standard_now_playing_keeps_its_pixels(void)
     }
 }
 
+static void holding_menu_on_now_playing_toggles_the_lyrics_page_and_scrolls_smoothly(void)
+{
+    start_app_with_library();
+    fake_hal_add_file("/AC DC/Back In Black/1-01 - Hells Bells.lrc", LONG_LYRICS,
+                      sizeof LONG_LYRICS - 1);
+    play_first_album_track();
+    fake_hal_audio_set_position(2000);
+    wait_ms(300);
+    CHECK(!app_now_playing_shows_lyrics_page());
+    hold(KEY_MENU);
+    CHECK(app_now_playing_shows_lyrics_page());
+    uint32_t settled_before = screen_hash();
+    fake_hal_audio_set_position(3000);
+    step();
+    CHECK_EQUAL(settled_before, screen_hash());
+    wait_ms(60);
+    uint32_t mid_slide = screen_hash();
+    wait_ms(240);
+    uint32_t settled_after = screen_hash();
+    CHECK(mid_slide != settled_before);
+    CHECK(mid_slide != settled_after);
+    hold(KEY_MENU);
+    CHECK(!app_now_playing_shows_lyrics_page());
+}
+
 static const uint8_t SHOT_FACES[2] = {NP_FACE_CASSETTE, NP_FACE_TURNTABLE};
 static const ShotLayout SHOT_LAYOUTS[2] = {SHOT_LANDSCAPE, SHOT_PORTRAIT};
 
 static const uint32_t FACE_SHOT_HASHES[2][2][SHOT_STATE_COUNT] = {
-    {{0x396A393BU, 0x597D1834U, 0x43849A9FU, 0xCFF2446DU, 0x597D1834U, 0x6D9C1AABU, 0x8012DFC1U},
-     {0xA645C254U, 0x3F3621E0U, 0xE0A0EB67U, 0x1F7EA59BU, 0x3F3621E0U, 0xA1865489U, 0x5F7ED099U}},
-    {{0x9ADECCFBU, 0xA280B960U, 0x636CB1C6U, 0x6E36D80DU, 0x1BBBB831U, 0xB728924DU, 0x848B2E48U},
-     {0x01E2A60BU, 0x17BDAA38U, 0x7D36264EU, 0x304BCF05U, 0xBEC6BF09U, 0x57F4736FU, 0xF6A14BE9U}},
+    {{0x396A393BU, 0x597D1834U, 0x43849A9FU, 0xDB1CF5A7U, 0x597D1834U, 0x6D9C1AABU, 0x88720862U},
+     {0xA645C254U, 0x3F3621E0U, 0xE0A0EB67U, 0xF3336192U, 0x3F3621E0U, 0xF25597D8U, 0xA6B355B0U}},
+    {{0x9ADECCFBU, 0xA280B960U, 0x636CB1C6U, 0x4F84C718U, 0x1BBBB831U, 0xD3658918U, 0xD20DF572U},
+     {0x01E2A60BU, 0x17BDAA38U, 0x7D36264EU, 0x4288ABDEU, 0xBEC6BF09U, 0x57F4736FU, 0x7B6B721CU}},
 };
 
 static void the_cassette_and_turntable_frames_keep_their_pixels_in_every_state(void)
 {
+    HalAudioFormat hi_res = {.codec = HAL_AUDIO_CODEC_FLAC,
+                             .sample_rate = 96000,
+                             .bits_per_sample = 24,
+                             .channels = 2,
+                             .bitrate_kbps = 2304};
     for (int face = 0; face < 2; face++) {
         for (int layout = 0; layout < 2; layout++) {
             for (int state = 0; state < SHOT_STATE_COUNT; state++) {
                 ShotSetup setup = {SHOT_LAYOUTS[layout], (ShotState)state, SHOT_FACES[face], true};
                 CHECK_EQUAL(FACE_SHOT_HASHES[face][layout][state], shot_hash(setup));
             }
+            ShotSetup plain = {SHOT_LAYOUTS[layout], SHOT_PLAYING, SHOT_FACES[face], true};
+            reach_shot(plain);
+            uint32_t before = screen_hash();
+            fake_hal_audio_set_token(1);
+            fake_hal_audio_set_format(hi_res);
+            step();
+            step();
+            CHECK_EQUAL(before, screen_hash());
         }
     }
 }
@@ -3432,7 +3538,9 @@ static const ThemeColors *face_chrome(int face)
 {
     SceneCode code;
     const ThemeColors *chrome = NULL;
-    (void)face;
+    if (face >= NP_FACE_CASSETTE && face < NP_FACE_COUNT) {
+        theme_store_follow((uint8_t)(THEME_CASSETTE + face - NP_FACE_CASSETTE));
+    }
     return theme_store_scene(THEME_SCENE_NOW_PLAYING, &code, &chrome) ? chrome : NULL;
 }
 
@@ -3516,10 +3624,10 @@ static void each_face_chrome_background_matches_the_backdrop_that_face_draws(voi
 
 static void choose_theme(int theme)
 {
-    open_setting(SETTINGS_DISPLAY, DISPLAY_THEME_ROW);
+    open_top_setting(KID_THEME_ROW);
     move_down(theme);
     tap(KEY_PLAY);
-    CHECK(title_is("Display"));
+    CHECK(title_is("Settings"));
 }
 
 static void a_face_theme_chosen_in_settings_applies_without_a_restart(void)
@@ -3919,12 +4027,31 @@ static void a_theme_file_draws_its_own_selection_box(void)
 
 static void a_theme_file_spaces_the_rows_it_draws(void)
 {
-    start_app_wearing("ember.echotheme", "Ember");
+    uint32_t size = 0;
+    fake_hal_reset();
+    uint8_t *bytes = theme_fixture_on_card("ember.echotheme", "Ember.echotheme", &size);
+    uint32_t header = (uint32_t)bytes[6] | (uint32_t)bytes[7] << 8;
+    uint32_t colors = (uint32_t)bytes[16] | (uint32_t)bytes[17] << 8;
+    uint32_t boxes = (uint32_t)bytes[18] | (uint32_t)bytes[19] << 8;
+    uint32_t box_bytes = bytes[20];
+    uint32_t spacing_at = header + colors * 2u + boxes * box_bytes;
+    bytes[spacing_at] = 22 + 1;
+    uint32_t held = (uint32_t)bytes[8] | (uint32_t)bytes[9] << 8 | (uint32_t)bytes[10] << 16 |
+                    (uint32_t)bytes[11] << 24;
+    uint32_t check = hash_update(HASH_START, bytes + 16, held - 16);
+    for (int index = 0; index < 4; index++) {
+        bytes[12 + index] = (uint8_t)(check >> (8 * index));
+    }
+    remember_theme_file("Ember");
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    launch();
+    step();
     int row_top = DEFAULT_THEME.metrics.header_height;
     Color fill = COLOR_RGB(0x38, 0x24, 0x18);
-    CHECK(DEFAULT_THEME.metrics.row_height < 28);
-    CHECK_EQUAL(fill, fake_hal_pixel(4, row_top + 27));
-    CHECK(fill != fake_hal_pixel(4, row_top + 28));
+    CHECK_EQUAL(28, DEFAULT_THEME.metrics.row_height);
+    CHECK_EQUAL(fill, fake_hal_pixel(4, row_top + 21));
+    CHECK(fill != fake_hal_pixel(4, row_top + 22));
 }
 
 static void a_theme_file_brings_its_icons_and_a_missing_one_brings_none(void)
@@ -4034,7 +4161,7 @@ static void a_theme_font_draws_the_letters_it_has_and_borrows_the_rest(void)
     const Font *body = theme_store_font(THEME_FONT_BODY);
     CHECK(body != NULL);
     CHECK_EQUAL(2, body->glyph_count);
-    CHECK_EQUAL(4, font_find_glyph(body, 'M')->width);
+    CHECK_EQUAL(4, font_find_glyph(body, 'A')->width);
     CHECK(font_find_glyph(body, 'u') == font_find_glyph(DEFAULT_THEME.fonts.body, 'u'));
     CHECK(theme_store_font(THEME_FONT_TITLE) == NULL);
     CHECK(solid_square_in_first_row(DEFAULT_THEME_DARK_COLORS.selection_text));
@@ -4049,7 +4176,7 @@ static void a_wiped_theme_font_borrows_every_letter_until_it_is_read_again(void)
     app_show_notice("Busy", "Working");
     const Font *body = theme_store_font(THEME_FONT_BODY);
     CHECK_EQUAL(0, body->glyph_count);
-    CHECK(font_find_glyph(body, 'M') == font_find_glyph(DEFAULT_THEME.fonts.body, 'M'));
+    CHECK(font_find_glyph(body, 'A') == font_find_glyph(DEFAULT_THEME.fonts.body, 'A'));
     CHECK_EQUAL(DEFAULT_THEME.fonts.body->ascent, body->ascent);
     step();
     CHECK_EQUAL(2, theme_store_font(THEME_FONT_BODY)->glyph_count);
@@ -4164,7 +4291,7 @@ static void lyrics_hide_only_the_lines_they_overlap(void)
     Rect detail = builtin_box(THEME_LAYOUT_DETAIL);
     CHECK(band_is_plain(artist, background));
     ThemeLayout layout = unplaced();
-    layout.boxes[THEME_LAYOUT_LYRICS] = (ThemeLayoutBox){10, 128, 300, 38, THEME_ALIGN_LEFT};
+    layout.boxes[THEME_LAYOUT_LYRICS] = (ThemeLayoutBox){10, 118, 300, 24, THEME_ALIGN_LEFT};
     start_library_placed(&layout);
     fake_hal_add_file("/AC DC/Back In Black/1-01 - Hells Bells.lrc", HELLS_BELLS_LYRICS,
                       sizeof HELLS_BELLS_LYRICS - 1);
@@ -4534,6 +4661,7 @@ int main(void)
         TEST_CASE(a_track_without_lyrics_shows_none),
         TEST_CASE(the_playing_row_of_up_next_opens_and_closes_the_lyrics_page),
         TEST_CASE(without_lyrics_the_playing_row_only_closes_up_next),
+        TEST_CASE(holding_menu_on_now_playing_toggles_the_lyrics_page_and_scrolls_smoothly),
         TEST_CASE(the_standard_now_playing_keeps_its_pixels),
         TEST_CASE(the_cassette_and_turntable_frames_keep_their_pixels_in_every_state),
         TEST_CASE(a_playing_face_changes_pixels_a_tick_later_and_a_paused_one_does_not),
@@ -4559,6 +4687,7 @@ int main(void)
         TEST_CASE(volume_only_in_a_swapping_portrait_raises_the_volume_from_the_top),
         TEST_CASE(dac_keys_skip_on_a_held_rocker_and_play_pause_on_play),
         TEST_CASE(dac_keys_keep_changing_the_volume_when_held_right_after_a_tap),
+        TEST_CASE(dac_keys_respect_a_lowered_max_volume_limit),
         TEST_CASE(dac_keys_leave_on_a_long_back_press_and_then_serve_the_screens_again),
         TEST_CASE(a_usb_choice_is_picked_with_play),
         TEST_CASE(a_dismissed_usb_choice_keeps_the_saved_one),

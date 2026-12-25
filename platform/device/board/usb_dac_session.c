@@ -219,10 +219,18 @@ static void keep_output(void)
     }
 }
 
+static uint8_t dac_volume_ceiling(void)
+{
+    return shared->dac_max_known && shared->dac_max_volume <= HAL_AUDIO_VOLUME_MAX
+               ? shared->dac_max_volume
+               : HAL_AUDIO_VOLUME_MAX;
+}
+
 static void step_volume(int step)
 {
+    int top = dac_volume_ceiling();
     int level = shared->dac_volume + step;
-    if (level < 0 || level > HAL_AUDIO_VOLUME_MAX) {
+    if (level < 0 || level > top) {
         return;
     }
     shared->dac_volume = (uint8_t)level;
@@ -310,10 +318,16 @@ static void serve(void)
     screen_timeout_ms = app_dac_keys_start();
     screen_dark = false;
     screen_used_ms = hal_clock_milliseconds();
+    uint8_t last_attenuation = board_audio_stream_attenuation();
     while (usb_vbus_present() && !user_left()) {
         dim_when_idle();
         serve_usb();
         hal_audio_service();
+        uint8_t attenuation = board_audio_stream_attenuation();
+        if (attenuation != last_attenuation) {
+            last_attenuation = attenuation;
+            apply_attenuation();
+        }
         board_display_service();
         follow_host();
         keep_output();
@@ -340,6 +354,10 @@ static void start_session(void)
     usb_audio_init(&audio, &port.device);
     if (!shared->dac_volume_known) {
         shared->dac_volume = (uint8_t)SETTINGS_DEFAULT_DAC_VOLUME;
+    }
+    uint8_t top = dac_volume_ceiling();
+    if (shared->dac_volume > top) {
+        shared->dac_volume = top;
     }
     hal_audio_set_volume(shared->dac_volume);
 }

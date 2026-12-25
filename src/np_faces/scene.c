@@ -298,7 +298,7 @@ ECHO_NP_FACES_CODE static int32_t compute(Machine *machine, SceneOp op)
     case SCENE_OP_PROGRESS:
         return face_progress_width(frame->shown_ms, frame->status->duration_ms, v[1]);
     case SCENE_OP_VOLUME_WIDTH:
-        return face_volume_width(frame->status->volume, v[1]);
+        return face_capped_volume_width(frame->status, v[1]);
     case SCENE_OP_WIDTH: {
         const char *text = source_text(machine, v[1]);
         return present(text) ? text_width(font_of(machine, v[2]), text) : 0;

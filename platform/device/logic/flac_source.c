@@ -62,7 +62,16 @@ static AudioFrameResult next_frame(void *context, AudioFrame *frame)
 {
     FlacSource *source = context;
     FlacDecoder *decoder = source->decoder;
-    FlacResult result = flac_decode_frame(decoder);
+    FlacResult result;
+    for (int attempt = 0;; attempt++) {
+        uint32_t frame_start = flac_position(decoder);
+        result = flac_decode_frame(decoder);
+        if (result != FLAC_ERROR || attempt >= 4 || decoder->bits.input.size <= 2 ||
+            frame_start > decoder->bits.input.size - 2 ||
+            !flac_resync(decoder, frame_start + 2, FLAC_RESYNC_MAX_BYTES, NULL)) {
+            break;
+        }
+    }
     if (result == FLAC_END) {
         return AUDIO_FRAME_END;
     }

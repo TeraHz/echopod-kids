@@ -478,7 +478,8 @@ bool theme_store_scene(int which, SceneCode *code, const ThemeColors **chrome)
     bool tinted = (scene.flags & THEME_SCENE_CHROME) != 0;
     *chrome = tinted ? (const ThemeColors *)(const void *)section : NULL;
     section += tinted ? THEME_SCENE_CHROME_BYTES : 0;
-    uint32_t work_at = (size - SCENE_WORK_BYTES) / WORD_BYTES * WORD_BYTES;
+    uint32_t align = (uint32_t)sizeof(void *);
+    uint32_t work_at = (size - SCENE_WORK_BYTES) / align * align;
     *code = (SceneCode){section,
                         scene.code_bytes,
                         (const char *)section + scene.code_bytes,

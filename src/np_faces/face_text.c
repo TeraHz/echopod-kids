@@ -71,9 +71,14 @@ ECHO_NP_FACES_CODE static void scroll_draw(Canvas *canvas, const NowPlayingFrame
 {
     MarqueeTiming timing = frame->theme->marquee;
     int width = text_width(style.font, label.text);
-    uint32_t since = label.text == frame->lyric ? frame->lyric_ms : frame->text_ms;
-    int offset = face_scroll_offset(timing, width, label.area.width, frame->now_ms - since);
-    label_draw_scrolling(canvas, style, label, (Marquee){offset, timing.gap_px});
+    bool lyric = label.text == frame->lyric;
+    uint32_t elapsed = frame->now_ms - (lyric ? frame->lyric_ms : frame->text_ms);
+    bool paced = lyric && frame->lyric_span_ms > 0;
+    int offset = paced
+                     ? marquee_lyric_offset(width, label.area.width, elapsed, frame->lyric_span_ms)
+                     : face_scroll_offset(timing, width, label.area.width, elapsed);
+    label_draw_scrolling(canvas, style, label,
+                         (Marquee){offset, paced ? label.area.width : timing.gap_px});
 }
 
 ECHO_NP_FACES_CODE void face_line(Canvas *canvas, const NowPlayingFrame *frame,
@@ -106,6 +111,11 @@ ECHO_NP_FACES_CODE const char *face_feedback_text(const NowPlayingFrame *frame, 
     string_builder_append(&builder, i18n_text(STR_MENU_VOLUME));
     string_builder_append_char(&builder, ' ');
     string_builder_append_unsigned(&builder, frame->status->volume);
+    uint8_t top = frame->status->max_volume;
+    if (top > 0 && top < SETTINGS_VOLUME_MAX) {
+        string_builder_append(&builder, " / ");
+        string_builder_append_unsigned(&builder, top);
+    }
     return buffer;
 }
 
@@ -163,10 +173,19 @@ ECHO_NP_FACES_CODE int face_volume_width(uint8_t volume, int width)
     return level * width / SETTINGS_VOLUME_MAX;
 }
 
+ECHO_NP_FACES_CODE int face_capped_volume_width(const PlayerStatus *status, int width)
+{
+    uint8_t top = status->max_volume > 0 && status->max_volume <= SETTINGS_VOLUME_MAX
+                      ? status->max_volume
+                      : SETTINGS_VOLUME_MAX;
+    int level = status->volume < top ? status->volume : top;
+    return level * width / top;
+}
+
 ECHO_NP_FACES_CODE FaceFill face_bar_fill(const NowPlayingFrame *frame, int width)
 {
     if (frame->volume_shown) {
-        return (FaceFill){face_volume_width(frame->status->volume, width), true};
+        return (FaceFill){face_capped_volume_width(frame->status, width), true};
     }
     return (FaceFill){face_progress_width(frame->shown_ms, frame->status->duration_ms, width),
                       frame->scrubbing};
@@ -204,22 +223,15 @@ ECHO_NP_FACES_CODE static void pause_icon(Canvas *canvas, Rect box, Color color)
     canvas_fill_rect(canvas, (Rect){box.x + box.width - bar, box.y, bar, box.height}, color);
 }
 
-ECHO_NP_FACES_CODE static void next_icon(Canvas *canvas, Rect box, Color color)
+ECHO_NP_FACES_CODE static void skip_icon(Canvas *canvas, Rect box, Color color, bool next)
 {
     int bar = larger(box.width / SKIP_BAR_DIVISOR, 1);
     int half = (box.width - bar) / HALF;
-    triangle(canvas, (Rect){box.x, box.y, half, box.height}, color, true);
-    triangle(canvas, (Rect){box.x + half, box.y, half, box.height}, color, true);
-    canvas_fill_rect(canvas, (Rect){box.x + box.width - bar, box.y, bar, box.height}, color);
-}
-
-ECHO_NP_FACES_CODE static void previous_icon(Canvas *canvas, Rect box, Color color)
-{
-    int bar = larger(box.width / SKIP_BAR_DIVISOR, 1);
-    int half = (box.width - bar) / HALF;
-    canvas_fill_rect(canvas, (Rect){box.x, box.y, bar, box.height}, color);
-    triangle(canvas, (Rect){box.x + bar, box.y, half, box.height}, color, false);
-    triangle(canvas, (Rect){box.x + bar + half, box.y, half, box.height}, color, false);
+    int start = next ? box.x : box.x + bar;
+    canvas_fill_rect(canvas, (Rect){next ? box.x + box.width - bar : box.x, box.y, bar, box.height},
+                     color);
+    triangle(canvas, (Rect){start, box.y, half, box.height}, color, next);
+    triangle(canvas, (Rect){start + half, box.y, half, box.height}, color, next);
 }
 
 ECHO_NP_FACES_CODE void face_icon_draw(Canvas *canvas, FaceIcon icon, Rect box, Color color)
@@ -232,10 +244,8 @@ ECHO_NP_FACES_CODE void face_icon_draw(Canvas *canvas, FaceIcon icon, Rect box, 
         pause_icon(canvas, box, color);
         break;
     case FACE_ICON_NEXT:
-        next_icon(canvas, box, color);
-        break;
     case FACE_ICON_PREVIOUS:
-        previous_icon(canvas, box, color);
+        skip_icon(canvas, box, color, icon == FACE_ICON_NEXT);
         break;
     case FACE_ICON_NONE:
         break;

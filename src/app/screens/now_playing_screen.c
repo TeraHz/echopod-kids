@@ -4,6 +4,7 @@
 
 #include "core/format.h"
 #include "core/i18n.h"
+#include "core/resident.h"
 #include "core/string_builder.h"
 #include "gfx/image.h"
 #include "hal/audio.h"
@@ -22,19 +23,19 @@
 enum {
     COVER_TOP = 30,
     COVER_GAP = 12,
-    TITLE_TOP = 28,
-    ARTIST_TOP = 50,
-    ALBUM_TOP = 70,
+    TITLE_TOP = 30,
+    ARTIST_TOP = 55,
+    ALBUM_TOP = 79,
     TEXT_LINE_HEIGHT = 22,
-    FORMAT_TOP = 97,
-    DETAIL_TOP = 116,
-    MODES_TOP = 131,
+    FORMAT_TOP = 104,
+    DETAIL_TOP = 105,
+    MODES_TOP = 123,
     SMALL_LINE_HEIGHT = 16,
     CODEC_PADDING = 4,
     CODEC_GAP = 7,
     OUTLINE = 1,
-    PROGRESS_TOP = 148,
-    PROGRESS_HEIGHT = 3,
+    PROGRESS_TOP = 144,
+    PROGRESS_HEIGHT = 6,
     TIMES_TOP = 153,
     TIME_CAPACITY = 16,
     BADGE_SIZE = 40,
@@ -48,10 +49,13 @@ enum {
     PORTRAIT_FORMAT_GAP = 4,
     PORTRAIT_BOTTOM_MARGIN = 2,
     PORTRAIT_PROGRESS_GAP = 3,
-    LYRICS_TOP = 49,
+    LYRICS_TOP = 52,
     LYRICS_ROWS = 5,
-    LYRICS_ROW_HEIGHT = 19,
+    LYRICS_ROW_HEIGHT = 18,
     LYRIC_LEADING = 2,
+    LYRIC_INK_SLACK = 2,
+    LYRIC_FEATHER_PX = 8,
+    LYRIC_FEATHER_SPAN = LYRIC_FEATHER_PX + LYRIC_INK_SLACK + 1,
     LYRIC_ALIGN_LEFT = 0,
     LYRIC_ALIGN_CENTRE = 1,
     LYRIC_ALIGN_RIGHT = 2,
@@ -75,12 +79,12 @@ typedef struct Line {
     uint8_t align;
 } Line;
 
-static const char SEPARATOR[] = " \xC2\xB7 ";
+ECHO_RESIDENT static const char SEPARATOR[] = " \xC2\xB7 ";
 
-static const StringId SHUFFLE_TEXT[SHUFFLE_MODE_COUNT - 1] = {STR_MENU_SHUFFLE_SONGS,
-                                                              STR_MENU_SHUFFLE_ALBUMS};
-static const StringId REPEAT_TEXT[REPEAT_MODE_COUNT - 1] = {STR_MENU_REPEAT_ONE,
-                                                            STR_MENU_REPEAT_ALL};
+ECHO_RESIDENT static const StringId SHUFFLE_TEXT[SHUFFLE_MODE_COUNT - 1] = {
+    STR_MENU_SHUFFLE_SONGS, STR_MENU_SHUFFLE_ALBUMS};
+ECHO_RESIDENT static const StringId REPEAT_TEXT[REPEAT_MODE_COUNT - 1] = {STR_MENU_REPEAT_ONE,
+                                                                          STR_MENU_REPEAT_ALL};
 
 const char *now_playing_codec_name(HalAudioCodec codec)
 {
@@ -126,20 +130,10 @@ void now_playing_stream_text(HalAudioFormat format, char *buffer, size_t capacit
 void now_playing_detail_text(const PlayerStatus *status, char *buffer, size_t capacity)
 {
     StringBuilder builder = string_builder_make(buffer, capacity);
-    bool has_bitrate =
-        status->format.codec != HAL_AUDIO_CODEC_UNKNOWN && status->format.bitrate_kbps > 0;
-    if (has_bitrate) {
-        char bitrate[BITRATE_CAPACITY];
-        format_bitrate(status->format.bitrate_kbps, bitrate, sizeof bitrate);
-        string_builder_append(&builder, bitrate);
-    }
     bool chapters = status->chapters > 0;
     uint32_t place_total = chapters ? status->chapters : status->place.total;
     if (place_total == 0) {
         return;
-    }
-    if (has_bitrate) {
-        string_builder_append(&builder, SEPARATOR);
     }
     char number[RATE_CAPACITY];
     char total[RATE_CAPACITY];
@@ -217,9 +211,6 @@ static NowPlayingCommand rocker_command(KeyGesture gesture, NowPlayingControls c
     if (controls.rocker == ROCKER_SKIP_VOLUME) {
         return held ? volume : skip;
     }
-    if (held && controls.volume_shown) {
-        return volume;
-    }
     if (held && controls.rocker == ROCKER_VOLUME_SEEK) {
         return up ? NOW_PLAYING_SEEK_FORWARD : NOW_PLAYING_SEEK_BACK;
     }
@@ -249,7 +240,7 @@ NowPlayingCommand now_playing_command_with(KeyEvent event, bool scrubbing,
     case KEY_MENU:
         return controls.menu_skips
                    ? by_gesture(event.gesture, NOW_PLAYING_NEXT, NOW_PLAYING_UP_NEXT)
-                   : by_gesture(event.gesture, NOW_PLAYING_UP_NEXT, NOW_PLAYING_EQUALIZER);
+                   : by_gesture(event.gesture, NOW_PLAYING_UP_NEXT, NOW_PLAYING_LYRICS);
     case KEY_WHEEL_UP:
         return NOW_PLAYING_VOLUME_DOWN;
     case KEY_WHEEL_DOWN:
@@ -383,6 +374,11 @@ static ScreenAction run_command(NowPlayingScreen *now_playing, NowPlayingCommand
     case NOW_PLAYING_UP_NEXT:
         return now_playing->config.up_next != NULL ? screen_action_push(now_playing->config.up_next)
                                                    : screen_action_none();
+    case NOW_PLAYING_LYRICS:
+        if (now_playing_has_lyrics(now_playing)) {
+            now_playing_toggle_lyrics(now_playing);
+        }
+        break;
     case NOW_PLAYING_EQUALIZER:
         return now_playing->config.equalizer != NULL
                    ? screen_action_push(now_playing->config.equalizer)
@@ -445,7 +441,11 @@ static void load_lyrics(NowPlayingScreen *now_playing, const LibraryTrack *track
 {
     NowPlayingLyrics *lyrics = &now_playing->lyrics;
     lyrics->ready = false;
+    lyrics->changed = false;
     lyrics->current = LYRICS_NONE;
+    lyrics->previous = LYRICS_NONE;
+    lyrics->span_ms = 0;
+    lyrics->slide = (Slide){0};
     lyrics_start(&lyrics->lyrics);
     char path[PLAYER_PATH_CAPACITY] = "/";
     if (!lyrics_wanted(now_playing) ||
@@ -507,8 +507,6 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     NowPlayingScreen *now_playing = context;
     NowPlayingControls controls = now_playing_controls_of(now_playing->config.options);
-    controls.volume_shown = now_playing->feedback == NOW_PLAYING_FEEDBACK_VOLUME &&
-                            now_ms - now_playing->feedback_started_ms < NOW_PLAYING_VOLUME_HOLD_MS;
     now_playing->now_ms = now_ms;
     NowPlayingCommand command = now_playing_command_with(event, now_playing->scrubbing, controls);
     ScreenAction action = run_command(now_playing, command);
@@ -540,11 +538,30 @@ static bool showing(const NowPlayingScreen *now_playing, NowPlayingFeedback feed
 static void follow_lyrics(NowPlayingScreen *now_playing, uint32_t now_ms)
 {
     NowPlayingLyrics *lyrics = &now_playing->lyrics;
-    int current = lyrics_current(&lyrics->lyrics, now_playing->status.position_ms,
-                                 now_playing->status.duration_ms);
+    uint32_t position_ms = now_playing->status.position_ms;
+    uint32_t duration_ms = now_playing->status.duration_ms;
+    int current = lyrics_current(&lyrics->lyrics, position_ms, duration_ms);
     if (current != lyrics->current) {
+        int previous = lyrics->current;
+        lyrics->changed = true;
+        lyrics->previous = previous;
         lyrics->current = current;
-        lyrics->current_ms = now_ms;
+        lyrics->span_ms = lyrics_span_ms(&lyrics->lyrics, current, duration_ms);
+        uint32_t already = 0;
+        if (lyrics->lyrics.synced && current >= 0 && current < lyrics->lyrics.count) {
+            uint32_t start = lyrics->lyrics.lines[current].time_ms;
+            already = position_ms > start && position_ms - start < lyrics->span_ms
+                          ? position_ms - start
+                          : 0;
+        }
+        lyrics->current_ms = now_ms - already;
+        uint32_t anim_ms = settings_animation_ms(now_playing->config.options, SLIDE_DURATION_MS);
+        if (now_playing->status.state == PLAYER_PLAYING && previous >= 0 &&
+            current == previous + 1 && anim_ms > 0) {
+            slide_start(&lyrics->slide, now_ms, SLIDE_FORWARD, anim_ms);
+        } else {
+            lyrics->slide = (Slide){0};
+        }
     }
 }
 
@@ -593,14 +610,13 @@ static int text_left(const NowPlayingScreen *now_playing)
     return padding + COVER_FULL_SIZE + COVER_GAP;
 }
 
-static void place_text(Layout *layout, Rect column, int title_top, int format_top)
+static void place_text(Layout *layout, Rect column, int title_top)
 {
     layout->boxes[THEME_LAYOUT_TITLE] = row_of(column, title_top, TEXT_LINE_HEIGHT);
     layout->boxes[THEME_LAYOUT_ARTIST] =
         row_of(column, title_top + ARTIST_TOP - TITLE_TOP, TEXT_LINE_HEIGHT);
     layout->boxes[THEME_LAYOUT_ALBUM] =
         row_of(column, title_top + ALBUM_TOP - TITLE_TOP, TEXT_LINE_HEIGHT);
-    layout->boxes[THEME_LAYOUT_FORMAT] = row_of(column, format_top, SMALL_LINE_HEIGHT);
 }
 
 static void place_bottom(Layout *layout, Rect line, int modes_top, int progress_top)
@@ -623,7 +639,7 @@ static void landscape_layout(const NowPlayingScreen *now_playing, Layout *layout
     Rect line = {padding, 0, width - 2 * padding, 0};
     layout->boxes[THEME_LAYOUT_COVER] =
         (Rect){padding, COVER_TOP, COVER_FULL_SIZE, COVER_FULL_SIZE};
-    place_text(layout, column, TITLE_TOP, FORMAT_TOP);
+    place_text(layout, column, TITLE_TOP);
     place_bottom(layout, column, MODES_TOP, PROGRESS_TOP);
     layout->boxes[THEME_LAYOUT_DETAIL].y = DETAIL_TOP;
     layout->boxes[THEME_LAYOUT_PROGRESS].x = line.x;
@@ -649,11 +665,13 @@ static void portrait_layout(const NowPlayingScreen *now_playing, Layout *layout)
     int times_top = theme->metrics.screen_height - SMALL_LINE_HEIGHT - PORTRAIT_BOTTOM_MARGIN;
     int progress_top = times_top - TIMES_GAP - PROGRESS_HEIGHT;
     int lyrics_height = LYRICS_ROWS * LYRICS_ROW_HEIGHT;
+    int below_album = title_top + (ALBUM_TOP - TITLE_TOP) + TEXT_LINE_HEIGHT + PORTRAIT_FORMAT_GAP;
     layout->boxes[THEME_LAYOUT_COVER] = (Rect){(theme->metrics.screen_width - COVER_FULL_SIZE) / 2,
                                                cover_top, COVER_FULL_SIZE, COVER_FULL_SIZE};
-    place_text(layout, line, title_top, title_top + 3 * TEXT_LINE_HEIGHT + PORTRAIT_FORMAT_GAP);
+    place_text(layout, line, title_top);
     place_bottom(layout, line, progress_top - PORTRAIT_PROGRESS_GAP - SMALL_LINE_HEIGHT,
                  progress_top);
+    layout->boxes[THEME_LAYOUT_DETAIL].y = below_album;
     layout->boxes[THEME_LAYOUT_LYRICS] =
         row_of(line, cover_top + (COVER_FULL_SIZE - lyrics_height) / 2, lyrics_height);
     for (int id = 0; id < THEME_LAYOUT_COUNT; id++) {
@@ -683,6 +701,7 @@ static void layout_of(const NowPlayingScreen *now_playing, Layout *layout)
         landscape_layout(now_playing, layout);
     }
     wear_layout(theme->layout, layout);
+    layout->boxes[THEME_LAYOUT_FORMAT] = (Rect){0, 0, 0, 0};
 }
 
 void now_playing_builtin_layout(const NowPlayingScreen *now_playing, ThemeLayout *out)
@@ -744,46 +763,20 @@ static void draw_cover(const NowPlayingScreen *now_playing, Canvas *canvas, cons
 }
 
 static void draw_moving_line(const NowPlayingScreen *now_playing, Canvas *canvas, Line line,
-                             uint32_t since_ms)
+                             uint32_t since_ms, uint32_t span_ms)
 {
     int width = text_width(line.style.font, line.label.text);
-    if (width <= line.label.area.width) {
+    bool stopped = span_ms > 0 && now_playing->status.state != PLAYER_PLAYING;
+    if (width <= line.label.area.width || stopped) {
         label_draw(canvas, line.style, aligned(line.align, line.style.font, line.label));
         return;
     }
     MarqueeTiming timing = now_playing->config.theme->marquee;
     uint32_t elapsed = now_playing->now_ms - since_ms;
-    int offset = marquee_offset(timing, width, line.label.area.width, elapsed);
-    label_draw_scrolling(canvas, line.style, line.label,
-                         (Marquee){.offset = offset, .gap = timing.gap_px});
-}
-
-static void draw_lyrics(const NowPlayingScreen *now_playing, Canvas *canvas, const Layout *layout)
-{
-    const Theme *theme = now_playing->config.theme;
-    const NowPlayingLyrics *lyrics = &now_playing->lyrics;
-    Rect area = layout->boxes[THEME_LAYOUT_LYRICS];
-    uint8_t align = layout->aligns[THEME_LAYOUT_LYRICS];
-    bool synced = lyrics->lyrics.synced;
-    int rows = area.height / LYRICS_ROW_HEIGHT < LYRICS_ROWS ? area.height / LYRICS_ROW_HEIGHT
-                                                             : LYRICS_ROWS;
-    for (int row = 0; row < rows && area.width > 0; row++) {
-        int index = lyrics->current - rows / 2 + row;
-        if (index < 0 || index >= lyrics->lyrics.count) {
-            continue;
-        }
-        Label label = {{area.x, area.y + row * LYRICS_ROW_HEIGHT, area.width, LYRICS_ROW_HEIGHT},
-                       lyrics_line(&lyrics->lyrics, index)};
-        if (synced && index == lyrics->current) {
-            TextStyle style = {.font = theme->fonts.title, .color = theme->colors->text};
-            draw_moving_line(now_playing, canvas, (Line){label, style, align}, lyrics->current_ms);
-            continue;
-        }
-        TextStyle style = {.font = theme->fonts.body,
-                           .color = synced ? theme->colors->text_tertiary
-                                           : theme->colors->text_secondary};
-        label_draw(canvas, style, aligned(align, style.font, label));
-    }
+    int offset = span_ms > 0 ? marquee_lyric_offset(width, line.label.area.width, elapsed, span_ms)
+                             : marquee_offset(timing, width, line.label.area.width, elapsed);
+    int gap = span_ms > 0 ? line.label.area.width : timing.gap_px;
+    label_draw_scrolling(canvas, line.style, line.label, (Marquee){.offset = offset, .gap = gap});
 }
 
 typedef struct LyricBlock {
@@ -791,23 +784,34 @@ typedef struct LyricBlock {
     Rect area;
     uint8_t align;
     int row_height;
+    Color background;
+    bool fade_edges;
 } LyricBlock;
 
 static int lyric_rows(Canvas *canvas, TextStyle style, const LyricBlock *block, const char *text,
-                      int y)
+                      int y, bool active)
 {
     int rows = 0;
     Rect area = block->area;
     do {
         LabelRow row = label_wrap(style.font, text, area.width);
-        if (canvas != NULL) {
-            Rect box = {area.x, y + rows * block->row_height, area.width, block->row_height};
-            int room = area.width - row.width;
+        Rect box = {area.x, y + rows * block->row_height, area.width, block->row_height};
+        int top_room = box.y - area.y;
+        int bot_room = area.y + area.height - (box.y + box.height);
+        int room = top_room < bot_room ? top_room : bot_room;
+        if (canvas != NULL && room >= -LYRIC_INK_SLACK &&
+            box.y < canvas->clip.y + canvas->clip.height && box.y + box.height > canvas->clip.y) {
+            TextStyle row_style = style;
+            if (!active && room < LYRIC_FEATHER_PX && block->fade_edges) {
+                uint8_t alpha = (uint8_t)((room + LYRIC_INK_SLACK + 1) * 255 / LYRIC_FEATHER_SPAN);
+                row_style.color = color_blend(block->background, style.color, alpha);
+            }
+            int spare = area.width - row.width;
             int left = block->align == LYRIC_ALIGN_LEFT    ? 0
-                       : block->align == LYRIC_ALIGN_RIGHT ? room
-                                                           : room / 2;
+                       : block->align == LYRIC_ALIGN_RIGHT ? spare
+                                                           : spare / 2;
             Point pen = {area.x + left, label_baseline(style.font, box)};
-            text_draw_span(canvas, style, pen, (TextSpan){text, row.byte_count});
+            text_draw_span(canvas, row_style, pen, (TextSpan){text, row.byte_count});
         }
         text += row.byte_count;
         while (*text == ' ') {
@@ -818,35 +822,99 @@ static int lyric_rows(Canvas *canvas, TextStyle style, const LyricBlock *block, 
     return rows;
 }
 
+static int resting_lyric_top(const NowPlayingScreen *now_playing, Rect area, int block_height)
+{
+    if (block_height <= area.height) {
+        return area.y + (area.height - block_height) / 2;
+    }
+    if (now_playing->status.state != PLAYER_PLAYING) {
+        return area.y;
+    }
+    uint32_t elapsed = now_playing->now_ms - now_playing->lyrics.current_ms;
+    return area.y -
+           marquee_lyric_offset(block_height, area.height, elapsed, now_playing->lyrics.span_ms);
+}
+
 static void draw_lyric_block(const void *context, Canvas *canvas, const SceneLyricsStyle *style)
 {
     const NowPlayingScreen *now_playing = context;
     if (!lyrics_shown(now_playing)) {
         return;
     }
+    const Theme *theme = now_playing->config.theme;
+    const Wallpaper *paper = theme->wallpaper;
     const Lyrics *lyrics = &now_playing->lyrics.lyrics;
     int playing = now_playing->lyrics.current;
-    LyricBlock block = {style->font, style->area, style->align,
-                        font_line_height(style->font) + LYRIC_LEADING};
+    int previous = now_playing->lyrics.previous;
+    LyricBlock block = {style->font,
+                        style->area,
+                        style->align,
+                        font_line_height(style->font) + LYRIC_LEADING,
+                        theme->colors->background,
+                        paper == NULL || !paper->ready};
     Canvas clipped = canvas_clipped(canvas, block.area);
     TextStyle lit = {.font = style->font, .color = style->lit};
     TextStyle dim = {.font = style->font, .color = style->dim};
     int first = playing > 0 ? playing : 0;
     int height = block.row_height;
     Rect area = block.area;
-    int top =
-        area.y +
-        (area.height - lyric_rows(NULL, lit, &block, lyrics_line(lyrics, first), 0) * height) / 2;
+    int first_h = lyric_rows(NULL, lit, &block, lyrics_line(lyrics, first), 0, true) * height;
+    int top = resting_lyric_top(now_playing, area, first_h);
+    const Slide *slide = &now_playing->lyrics.slide;
+    bool sliding =
+        slide->active && !slide_finished(slide, now_playing->now_ms) && previous == first - 1;
+    uint8_t blend = 255;
+    if (sliding) {
+        int prev_h =
+            lyric_rows(NULL, dim, &block, lyrics_line(lyrics, previous), 0, false) * height;
+        int before = (prev_h <= area.height ? area.y + (area.height - prev_h) / 2
+                                            : area.y + area.height - prev_h) +
+                     prev_h;
+        if (before > top) {
+            top += slide_arriving_x(slide, now_playing->now_ms, before - top);
+            marquee_frame_request(14);
+        }
+        blend = (uint8_t)slide_progress(slide, now_playing->now_ms, 255);
+    }
     int y = top;
     for (int index = first; index < lyrics->count && y < area.y + area.height; index++) {
-        TextStyle chosen = index == playing ? lit : dim;
-        y += lyric_rows(&clipped, chosen, &block, lyrics_line(lyrics, index), y) * height;
+        bool current = index == playing;
+        Color color = current ? color_blend(style->dim, style->lit, blend) : style->dim;
+        y += lyric_rows(&clipped, (TextStyle){style->font, color}, &block,
+                        lyrics_line(lyrics, index), y, current) *
+             height;
     }
     for (int index = first - 1; index >= 0 && top > area.y; index--) {
         const char *text = lyrics_line(lyrics, index);
-        top -= lyric_rows(NULL, dim, &block, text, 0) * height;
-        lyric_rows(&clipped, dim, &block, text, top);
+        Color color =
+            index == previous && sliding ? color_blend(style->lit, style->dim, blend) : style->dim;
+        top -= lyric_rows(NULL, dim, &block, text, 0, false) * height;
+        lyric_rows(&clipped, (TextStyle){style->font, color}, &block, text, top, false);
     }
+}
+
+static void draw_lyrics(const NowPlayingScreen *now_playing, Canvas *canvas, const Layout *layout)
+{
+    Rect area = layout->boxes[THEME_LAYOUT_LYRICS];
+    uint8_t align = layout->aligns[THEME_LAYOUT_LYRICS];
+    if (area.width <= 0 || area.height <= 0) {
+        return;
+    }
+    const Theme *theme = now_playing->config.theme;
+    const NowPlayingLyrics *lyrics = &now_playing->lyrics;
+    if (area.height < 2 * LYRICS_ROW_HEIGHT) {
+        if (lyrics->current >= 0 && lyrics->current < lyrics->lyrics.count) {
+            TextStyle style = {.font = theme->fonts.title, .color = theme->colors->text};
+            Line line = {{area, lyrics_line(&lyrics->lyrics, lyrics->current)}, style, align};
+            draw_moving_line(now_playing, canvas, line, lyrics->current_ms, lyrics->span_ms);
+        }
+        return;
+    }
+    bool synced = lyrics->lyrics.synced;
+    Color lit = synced ? theme->colors->text : theme->colors->text_secondary;
+    Color dim = synced ? theme->colors->text_tertiary : theme->colors->text_secondary;
+    SceneLyricsStyle style = {theme->fonts.body, area, align, lit, dim};
+    draw_lyric_block(now_playing, canvas, &style);
 }
 
 static void draw_lyrics_page(const NowPlayingScreen *now_playing, Canvas *canvas)
@@ -871,13 +939,13 @@ static void draw_track_text(const NowPlayingScreen *now_playing, Canvas *canvas,
     const TextStyle styles[] = {
         {.font = theme->fonts.title, .color = theme->colors->text},
         {.font = theme->fonts.body, .color = theme->colors->text_secondary},
-        {.font = theme->fonts.body, .color = theme->colors->text_tertiary},
+        {.font = theme->fonts.body, .color = theme->colors->text_secondary},
     };
     for (int line = 0; line < 3; line++) {
         ThemeLayoutId id = (ThemeLayoutId)(THEME_LAYOUT_TITLE + line);
         if (shown(layout, id)) {
             draw_moving_line(now_playing, canvas, line_at(layout, id, texts[line], styles[line]),
-                             now_playing->text_changed_ms);
+                             now_playing->text_changed_ms, 0);
         }
     }
 }
@@ -888,12 +956,21 @@ static uint32_t shown_position(const NowPlayingScreen *now_playing)
                                   : now_playing->status.position_ms;
 }
 
+static int volume_bar_width(const PlayerStatus *status, int width)
+{
+    uint8_t top = status->max_volume > 0 && status->max_volume <= SETTINGS_VOLUME_MAX
+                      ? status->max_volume
+                      : SETTINGS_VOLUME_MAX;
+    uint8_t level = status->volume < top ? status->volume : top;
+    return level * width / top;
+}
+
 static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, const Layout *layout)
 {
     const Theme *theme = now_playing->config.theme;
     Rect bar = layout->boxes[THEME_LAYOUT_PROGRESS];
     bool volume = showing(now_playing, NOW_PLAYING_FEEDBACK_VOLUME);
-    int filled = volume ? now_playing_volume_width(now_playing->status.volume, bar.width)
+    int filled = volume ? volume_bar_width(&now_playing->status, bar.width)
                         : now_playing_progress_width(shown_position(now_playing),
                                                      now_playing->status.duration_ms, bar.width);
     const BoxStyle *fill = now_playing->scrubbing || volume ? &theme->boxes->progress_active
@@ -924,6 +1001,11 @@ static void draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, cons
         string_builder_append(&label, i18n_text(STR_MENU_VOLUME));
         StringBuilder level = string_builder_make(remaining, sizeof remaining);
         string_builder_append_unsigned(&level, now_playing->status.volume);
+        uint8_t top = now_playing->status.max_volume;
+        if (top > 0 && top < SETTINGS_VOLUME_MAX) {
+            string_builder_append(&level, " / ");
+            string_builder_append_unsigned(&level, top);
+        }
     }
     Rect area = layout->boxes[THEME_LAYOUT_TIMES];
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors->text_secondary};
@@ -945,40 +1027,6 @@ static void modes_text(const PlayerStatus *status, char *buffer, size_t capacity
     }
 }
 
-static void draw_outline(Canvas *canvas, Rect area, Color color)
-{
-    canvas_fill_rect(canvas, (Rect){area.x, area.y, area.width, OUTLINE}, color);
-    canvas_fill_rect(canvas, (Rect){area.x, area.y + area.height - OUTLINE, area.width, OUTLINE},
-                     color);
-    canvas_fill_rect(canvas, (Rect){area.x, area.y, OUTLINE, area.height}, color);
-    canvas_fill_rect(canvas, (Rect){area.x + area.width - OUTLINE, area.y, OUTLINE, area.height},
-                     color);
-}
-
-static void draw_format(const NowPlayingScreen *now_playing, Canvas *canvas, const Layout *layout)
-{
-    const Theme *theme = now_playing->config.theme;
-    HalAudioFormat format = now_playing->status.format;
-    const char *codec = now_playing_codec_name(format.codec);
-    if (codec[0] == '\0' || !shown(layout, THEME_LAYOUT_FORMAT)) {
-        return;
-    }
-    TextStyle style = {.font = theme->fonts.small, .color = theme->colors->text_secondary};
-    int codec_width = text_width(style.font, codec) + 2 * CODEC_PADDING;
-    char stream[STATUS_CAPACITY];
-    now_playing_stream_text(format, stream, sizeof stream);
-    int total = codec_width + CODEC_GAP + text_width(style.font, stream);
-    Rect row =
-        fitted(layout->aligns[THEME_LAYOUT_FORMAT], layout->boxes[THEME_LAYOUT_FORMAT], total);
-    Rect badge = {row.x, row.y, codec_width, row.height};
-    draw_outline(canvas, badge, theme->colors->text_secondary);
-    Rect codec_text = label_centered_area(style.font, badge, codec);
-    label_draw(canvas, style, (Label){.area = codec_text, .text = codec});
-    int stream_left = badge.x + badge.width + CODEC_GAP;
-    Rect stream_area = {stream_left, row.y, row.x + row.width - stream_left, row.height};
-    label_draw(canvas, style, (Label){.area = stream_area, .text = stream});
-}
-
 static void draw_small_line(Canvas *canvas, Line line, const Layout *layout, ThemeLayoutId id)
 {
     if (shown(layout, id)) {
@@ -989,7 +1037,7 @@ static void draw_small_line(Canvas *canvas, Line line, const Layout *layout, The
 static void draw_details(const NowPlayingScreen *now_playing, Canvas *canvas, const Layout *layout)
 {
     const Theme *theme = now_playing->config.theme;
-    TextStyle style = {.font = theme->fonts.small, .color = theme->colors->text_tertiary};
+    TextStyle style = {.font = theme->fonts.small, .color = theme->colors->text_secondary};
     char detail[STATUS_CAPACITY];
     now_playing_detail_text(&now_playing->status, detail, sizeof detail);
     draw_small_line(canvas, line_at(layout, THEME_LAYOUT_DETAIL, detail, style), layout,
@@ -1100,7 +1148,7 @@ static void face_texts(const NowPlayingScreen *now_playing, NowPlayingFrame *fra
 {
     char *detail = texts + FACE_STREAM_CAPACITY;
     char *modes = detail + FACE_DETAIL_CAPACITY;
-    now_playing_stream_text(now_playing->status.format, texts, FACE_STREAM_CAPACITY);
+    texts[0] = '\0';
     now_playing_detail_text(&now_playing->status, detail, FACE_DETAIL_CAPACITY);
     modes_text(&now_playing->status, modes, FACE_MODES_CAPACITY);
     frame->stream = texts;
@@ -1113,6 +1161,7 @@ static void frame_state(const NowPlayingScreen *now_playing, NowPlayingFrame *fr
     frame->now_ms = now_playing->now_ms;
     frame->text_ms = now_playing->text_changed_ms;
     frame->lyric_ms = now_playing->lyrics.current_ms;
+    frame->lyric_span_ms = now_playing->lyrics.span_ms;
     frame->shown_ms = shown_position(now_playing);
     frame->tick = now_playing->status.position_ms / NP_FACE_TICK_MS;
     frame->feedback = badge_of(now_playing);
@@ -1137,7 +1186,7 @@ static void frame_of(const NowPlayingScreen *now_playing, NowPlayingFrame *frame
         frame->lyric_before[reach] = sung ? lyrics_line(lyrics, current - 1 - reach) : NULL;
         frame->lyric_after[reach] = sung ? lyrics_line(lyrics, current + 1 + reach) : NULL;
     }
-    frame->codec = now_playing_codec_name(now_playing->status.format.codec);
+    frame->codec = "";
     frame->area = theme_content_area(theme);
     frame_state(now_playing, frame);
     frame->cover = (Image){0};
@@ -1261,7 +1310,6 @@ static void draw(void *context, Canvas *canvas)
     if (layout.lyrics) {
         draw_lyrics(now_playing, canvas, &layout);
     }
-    draw_format(now_playing, canvas, &layout);
     draw_details(now_playing, canvas, &layout);
 }
 
@@ -1275,6 +1323,9 @@ Screen *now_playing_screen_init(NowPlayingScreen *now_playing, NowPlayingConfig 
     now_playing->feedback_started_ms = 0;
     now_playing->lyrics.ready = false;
     now_playing->lyrics.current = LYRICS_NONE;
+    now_playing->lyrics.previous = LYRICS_NONE;
+    now_playing->lyrics.span_ms = 0;
+    now_playing->lyrics.slide = (Slide){0};
     now_playing->lyrics_view = false;
     now_playing->status = (PlayerStatus){.state = PLAYER_IDLE};
     now_playing->screen = (Screen){

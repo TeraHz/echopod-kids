@@ -266,6 +266,7 @@ void player_init(Player *player, const Library *library)
     player->repeat = REPEAT_OFF;
     player->shuffle = SHUFFLE_OFF;
     player->volume = PLAYER_DEFAULT_VOLUME;
+    player->max_volume = HAL_AUDIO_VOLUME_MAX;
     player->has_track = false;
     player->cueing = false;
     player->track = 0;
@@ -402,15 +403,25 @@ void player_seek(Player *player, uint32_t position_ms)
 
 void player_change_volume(Player *player, int delta)
 {
+    int top =
+        player->max_volume <= HAL_AUDIO_VOLUME_MAX ? player->max_volume : HAL_AUDIO_VOLUME_MAX;
     int level = player->volume + delta;
     if (level < 0) {
         level = 0;
     }
-    if (level > HAL_AUDIO_VOLUME_MAX) {
-        level = HAL_AUDIO_VOLUME_MAX;
+    if (level > top) {
+        level = top;
     }
     player->volume = (uint8_t)level;
     hal_audio_set_volume(player->volume);
+}
+
+void player_set_max_volume(Player *player, uint8_t max_volume)
+{
+    player->max_volume = max_volume <= HAL_AUDIO_VOLUME_MAX ? max_volume : HAL_AUDIO_VOLUME_MAX;
+    if (player->volume > player->max_volume) {
+        player_change_volume(player, 0);
+    }
 }
 
 void player_set_shuffle(Player *player, ShuffleMode shuffle, uint32_t seed)
@@ -694,6 +705,7 @@ PlayerStatus player_status(const Player *player)
         .position_ms = position_ms,
         .duration_ms = known ? record.duration_ms : 0,
         .volume = player->volume,
+        .max_volume = player->max_volume,
         .shuffle = player->shuffle,
         .repeat = player->repeat,
         .place = player->has_track ? play_queue_place(&player->queue) : (PlayQueuePlace){0, 0},

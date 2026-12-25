@@ -1269,9 +1269,96 @@ static void a_slot_the_old_stream_hands_over_late_is_not_played(void)
     free(pcm.bytes);
 }
 
+static bool open_made_only(void *context, const char *path, FlacInput *input)
+{
+    (void)context;
+    (void)path;
+    *input = (FlacInput){.read = read_fixture, .context = &opened, .size = opened.size};
+    return opened.size > 0;
+}
+
+static Core1Decoder wrapped_flac_stream;
+
+static void start_wrapped_flac(void *context, FlacInput input, FlacInfo info, uint32_t first_sample,
+                               const bool *starved)
+{
+    (void)context;
+    wrapped_flac_stream.start(wrapped_flac_stream.context, input, info, first_sample, starved);
+}
+
+static Core1DecodeResult decode_wrapped_flac(void *context, Core1Block *block)
+{
+    (void)context;
+    return wrapped_flac_stream.decode(wrapped_flac_stream.context, block);
+}
+
+static void core_1_recovers_past_corrupt_flac_frame_and_fails_cleanly_on_dead_tail(void)
+{
+    Fixture good = load("fixed_16_mono", "flac");
+    flac_use_block_buffer(&core0_decoder, &core0_block);
+    CHECK_EQUAL(FLAC_OK, flac_open(&core0_decoder, (FlacInput){read_fixture, &good, good.size}));
+    CHECK_EQUAL(FLAC_OK, flac_decode_frame(&core0_decoder));
+    uint32_t second = flac_position(&core0_decoder);
+    CHECK_EQUAL(FLAC_OK, flac_decode_frame(&core0_decoder));
+    uint32_t third = flac_position(&core0_decoder);
+
+    start(SMALL_RING_BYTES);
+    source.flac.files.open = open_made_only;
+    free(opened.bytes);
+    opened = copy_of(good.bytes, good.size);
+    memset(opened.bytes + second + 6, 0, third - (second + 6));
+    AudioTrackInfo info;
+    CHECK(interface.open(interface.context, "corrupt", 0, &info));
+    AudioFrame frame;
+    int decoded = 0;
+    for (int step = 0; step < 2000; step++) {
+        core1_stream_step(&stream);
+        AudioFrameResult outcome = interface.next(interface.context, &frame);
+        if (outcome == AUDIO_FRAME_READY) {
+            decoded++;
+            interface.release(interface.context);
+        } else if (outcome == AUDIO_FRAME_END) {
+            break;
+        } else {
+            CHECK_EQUAL(AUDIO_FRAME_WAIT, outcome);
+        }
+    }
+    CHECK(decoded >= 2);
+    interface.close(interface.context);
+
+    start(SMALL_RING_BYTES);
+    Core1FlacBanks banks = {first_bank, second_bank};
+    wrapped_flac_stream = core1_flac_decoder(&core1_flac, &core1_decoder, banks);
+    core1_stream_init(&stream, stream.region,
+                      (Core1Decoder){start_wrapped_flac, decode_wrapped_flac, NULL});
+    source.flac.files.open = open_made_only;
+    free(opened.bytes);
+    uint32_t huge_size = second + FLAC_RESYNC_MAX_BYTES + SMALL_RING_BYTES * 2;
+    opened.bytes = calloc(1, huge_size);
+    opened.size = huge_size;
+    memcpy(opened.bytes, good.bytes, second + 6);
+    CHECK(interface.open(interface.context, "dead_tail", 0, &info));
+    AudioFrameResult terminal = AUDIO_FRAME_WAIT;
+    for (int step = 0; step < 4000; step++) {
+        core1_stream_step(&stream);
+        terminal = interface.next(interface.context, &frame);
+        if (terminal == AUDIO_FRAME_READY) {
+            interface.release(interface.context);
+            continue;
+        }
+        if (terminal != AUDIO_FRAME_WAIT) {
+            break;
+        }
+    }
+    CHECK_EQUAL(AUDIO_FRAME_ERROR, terminal);
+    interface.close(interface.context);
+    free(good.bytes);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(core_1_recovers_past_corrupt_flac_frame_and_fails_cleanly_on_dead_tail),
         TEST_CASE(a_24_bit_96k_track_streams_through_core_1_exactly),
         TEST_CASE(a_16_bit_track_streams_through_core_1_exactly),
         TEST_CASE(core_1_equalizes_exactly_like_the_main_core),

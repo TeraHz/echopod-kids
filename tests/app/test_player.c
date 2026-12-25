@@ -632,9 +632,35 @@ static void play_next_after_an_added_song_was_taken_goes_behind_it(void)
     CHECK_EQUAL(1, started->up_next.count);
 }
 
+static void max_volume_clamps_live_and_resumed_volume_including_zero(void)
+{
+    Player *started = playing(0);
+    player_change_volume(started, 50);
+    CHECK_EQUAL(50, player_status(started).volume);
+    CHECK(player_save(started));
+    player_set_max_volume(started, 30);
+    CHECK_EQUAL(30, player_status(started).volume);
+    CHECK_EQUAL(30, player_status(started).max_volume);
+    CHECK_EQUAL(30, fake_hal_audio_volume());
+    player_change_volume(started, 10);
+    CHECK_EQUAL(30, player_status(started).volume);
+    player_set_max_volume(started, 0);
+    CHECK_EQUAL(0, player_status(started).volume);
+    player_change_volume(started, 1);
+    CHECK_EQUAL(0, player_status(started).volume);
+    player_set_max_volume(started, 99);
+    CHECK_EQUAL(HAL_AUDIO_VOLUME_MAX, player_status(started).max_volume);
+    Player resumed;
+    player_init(&resumed, fixture_library_open(&fixture));
+    player_set_max_volume(&resumed, 25);
+    CHECK(player_restore(&resumed));
+    CHECK_EQUAL(25, player_status(&resumed).volume);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(max_volume_clamps_live_and_resumed_volume_including_zero),
         TEST_CASE(playing_a_list_starts_the_selected_track),
         TEST_CASE(the_status_carries_the_playing_tracks_format),
         TEST_CASE(the_format_waits_for_the_audio_to_reach_the_track),

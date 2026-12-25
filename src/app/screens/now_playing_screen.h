@@ -11,6 +11,7 @@
 #include "np_faces/now_playing_face.h"
 #include "playback/lyrics.h"
 #include "ui/screen.h"
+#include "ui/slide.h"
 #include "ui/theme.h"
 
 enum {
@@ -40,6 +41,7 @@ typedef enum NowPlayingCommand {
     NOW_PLAYING_SCRUB_COMMIT,
     NOW_PLAYING_SCRUB_CANCEL,
     NOW_PLAYING_UP_NEXT,
+    NOW_PLAYING_LYRICS,
     NOW_PLAYING_EQUALIZER,
     NOW_PLAYING_SEEK_FORWARD,
     NOW_PLAYING_SEEK_BACK
@@ -72,9 +74,13 @@ typedef struct NowPlayingConfig {
 
 typedef struct NowPlayingLyrics {
     Lyrics lyrics;
+    Slide slide;
     bool ready;
+    bool changed;
     int current;
+    int previous;
     uint32_t current_ms;
+    uint32_t span_ms;
 } NowPlayingLyrics;
 
 enum {

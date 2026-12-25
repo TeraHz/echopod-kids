@@ -551,6 +551,14 @@ bool dac_path_take_underrun(void)
 
 void dac_path_start_transfer(void)
 {
+    enum {
+        I2S_CLEAR_SPINS = 1024
+    };
+    register_write(I2S_XFER, 0);
+    register_write(I2S_CLR, 1);
+    for (int spin = 0; spin < I2S_CLEAR_SPINS && (register_read(I2S_CLR) & 1u) != 0; spin++) {
+    }
+    register_write(I2S_INTCR, I2S_INTERRUPTS_FOR_DMA | I2S_CLEAR_UNDERRUN);
     register_write(I2S_DMACR, I2S_DMA_TX);
     register_write(I2S_XFER, 1);
 }

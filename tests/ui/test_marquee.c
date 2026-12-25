@@ -121,6 +121,23 @@ static void a_paced_frame_is_forgotten_when_the_next_frame_starts(void)
     CHECK_EQUAL(0u, marquee_frame_wait_ms());
 }
 
+static void a_lyric_line_reaches_its_last_word_before_the_next_line_and_holds(void)
+{
+    CHECK_EQUAL(0, marquee_lyric_offset(80, VIEW, 1500, 3000));
+    CHECK_EQUAL(0, marquee_lyric_offset(LONG_TEXT, VIEW, 1500, 0));
+    marquee_frame_start();
+    CHECK_EQUAL(0, marquee_lyric_offset(260, 140, 0, 3000));
+    CHECK(marquee_frame_wait_ms() >= 140u);
+    int mid = marquee_lyric_offset(260, 140, 1200, 3000);
+    CHECK(mid > 0);
+    CHECK(mid < 120);
+    marquee_frame_start();
+    CHECK_EQUAL(120, marquee_lyric_offset(260, 140, 3000 - 500, 3000));
+    CHECK_EQUAL(0u, marquee_frame_wait_ms());
+    CHECK_EQUAL(120, marquee_lyric_offset(260, 140, 2999, 3000));
+    CHECK_EQUAL(80, marquee_lyric_offset(180, 100, 950, 1200));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -136,6 +153,7 @@ int main(void)
         TEST_CASE(a_request_keeps_the_soonest_wait),
         TEST_CASE(a_request_shares_the_minimum_with_a_scrolling_line),
         TEST_CASE(a_paced_frame_is_forgotten_when_the_next_frame_starts),
+        TEST_CASE(a_lyric_line_reaches_its_last_word_before_the_next_line_and_holds),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

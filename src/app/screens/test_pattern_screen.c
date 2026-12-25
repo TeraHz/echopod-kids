@@ -4,6 +4,7 @@
 
 #include "core/deadline.h"
 #include "core/i18n.h"
+#include "core/resident.h"
 #include "hal/display.h"
 #ifdef ECHO_NEO
 #include "core/string_builder.h"
@@ -34,7 +35,7 @@ typedef struct Rgb {
     uint8_t blue;
 } Rgb;
 
-static const Rgb BAR_COLORS[BAR_COUNT] = {
+ECHO_RESIDENT static const Rgb BAR_COLORS[BAR_COUNT] = {
     {255, 255, 255}, {255, 255, 0}, {0, 255, 255}, {0, 255, 0},
     {255, 0, 255},   {255, 0, 0},   {0, 0, 255},   {0, 0, 0},
 };

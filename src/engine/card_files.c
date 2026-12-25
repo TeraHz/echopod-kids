@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "app/update_record.h"
+#include "core/resident.h"
 #include "engine/bluetooth_store.h"
 #include "engine/cover_cache.h"
 #include "engine/equalizer_store.h"
@@ -30,7 +31,7 @@ enum {
     COVER_SLOT_LIMIT = 8192
 };
 
-static const CardFile CARD_FILES[] = {
+ECHO_RESIDENT static const CardFile CARD_FILES[] = {
     {SETTINGS_STORE_PATH, SMALL_FILE_BYTES},    {PLAYER_RESUME_PATH, SMALL_FILE_BYTES},
     {FAVORITES_STORE_PATH, SMALL_FILE_BYTES},   {LIBRARY_STORE_PATH, LIBRARY_FILE_BYTES},
     {COVER_CACHE_PATH, COVERS_FILE_BYTES},      {MUSIC_CHECK_PATH, SMALL_FILE_BYTES},

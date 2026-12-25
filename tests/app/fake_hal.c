@@ -50,6 +50,7 @@ typedef struct FakeAudio {
     int seek_count;
     uint32_t last_seek_ms;
     uint8_t volume;
+    uint8_t max_volume;
     HalAudioGain gain;
     uint8_t filter;
     uint8_t balance;
@@ -78,7 +79,7 @@ enum {
     STORE_CAPACITY = 512 * 1024
 };
 
-static uint8_t stores[STORE_SLOTS][STORE_CAPACITY];
+_Alignas(void *) static uint8_t stores[STORE_SLOTS][STORE_CAPACITY];
 static uint8_t *large_store;
 static uint32_t large_size;
 
@@ -154,6 +155,7 @@ typedef struct FakeHal {
     bool usb_prompt;
     bool card_missing;
     uint8_t dac_volume;
+    uint8_t dac_max_volume;
     HalTime time;
     int time_reads;
     int time_writes;
@@ -169,8 +171,8 @@ typedef struct FakeHal {
 } FakeHal;
 
 static FakeHal fake;
-static uint32_t theme_memory[FAKE_THEME_MEMORY_WORDS];
-static uint32_t asset_memory[HAL_THEME_ASSET_BYTES / sizeof(uint32_t)];
+_Alignas(void *) static uint32_t theme_memory[FAKE_THEME_MEMORY_WORDS];
+_Alignas(void *) static uint32_t asset_memory[HAL_THEME_ASSET_BYTES / sizeof(uint32_t)];
 static uint32_t asset_wipes;
 static uint32_t scene_wipes;
 
@@ -178,6 +180,8 @@ void fake_hal_reset(void)
 {
     fake = (FakeHal){0};
     memset(theme_memory, 0, sizeof theme_memory);
+    fake.audio.max_volume = HAL_AUDIO_VOLUME_MAX;
+    fake.dac_max_volume = HAL_AUDIO_VOLUME_MAX;
     fake.audio.jack = HAL_AUDIO_JACK_SINGLE_ENDED;
     fake.audio.status.idle = true;
     hal_system_set_power_savings(HAL_SAVINGS_DEFAULT);
@@ -655,6 +659,16 @@ void hal_audio_set_volume(uint8_t level)
     fake.audio.volume = level;
 }
 
+void hal_audio_set_max_volume(uint8_t level)
+{
+    fake.audio.max_volume = level;
+}
+
+uint8_t fake_hal_audio_max_volume(void)
+{
+    return fake.audio.max_volume;
+}
+
 void hal_audio_set_gain(HalAudioGain gain)
 {
     fake.audio.gain = gain;
@@ -833,9 +847,22 @@ void hal_system_set_dac_volume(uint8_t level)
     fake.dac_volume = level;
 }
 
+void hal_system_set_dac_max_volume(uint8_t level)
+{
+    fake.dac_max_volume = level;
+    if (fake.dac_volume > level) {
+        fake.dac_volume = level;
+    }
+}
+
 int fake_hal_dac_volume(void)
 {
     return fake.dac_volume;
+}
+
+int fake_hal_dac_max_volume(void)
+{
+    return fake.dac_max_volume;
 }
 
 HalUsbLast hal_system_usb_last(void)
@@ -1253,7 +1280,7 @@ void hal_dir_close(HalDir *dir)
 
 void *hal_system_borrow_scratch(uint32_t *size)
 {
-    static uint8_t scratch[384 * 1024];
+    _Alignas(void *) static uint8_t scratch[384 * 1024];
     fake.scratch_borrows++;
     if (fake.scratch_refused) {
         *size = 0;
@@ -1311,7 +1338,7 @@ uint32_t hal_system_theme_asset_wipes(void)
 
 void *hal_system_scene_memory(uint32_t *size)
 {
-    static uint32_t memory[HAL_SCENE_MEMORY_BYTES / sizeof(uint32_t)];
+    _Alignas(void *) static uint32_t memory[HAL_SCENE_MEMORY_BYTES / sizeof(uint32_t)];
     *size = fake.scene_memory_missing ? 0 : sizeof memory;
     return fake.scene_memory_missing ? NULL : memory;
 }
@@ -1342,7 +1369,7 @@ void fake_hal_wipe_theme_assets(void)
 
 void *hal_system_borrow_listing(uint32_t *size)
 {
-    static uint8_t listing[96 * 1024];
+    _Alignas(void *) static uint8_t listing[96 * 1024];
     fake.listing_borrows++;
     *size = sizeof listing;
     return listing;

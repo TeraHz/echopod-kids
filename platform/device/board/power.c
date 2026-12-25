@@ -94,6 +94,21 @@ bool hal_power_take_usb_start(void)
     return started;
 }
 
+static void drive_low(GpioPin pin)
+{
+    gpio_mux(pin, GPIO_FUNCTION_GPIO);
+    gpio_output(pin, false);
+}
+
+static void discharge_sd_nand_pins(void)
+{
+    if (emmc_is_sd_nand()) {
+        drive_low(DEBUG_SERIAL_OUT);
+        drive_low(DAC_RESET);
+        board_delay_us(RELEASE_SETTLE_US);
+    }
+}
+
 void hal_power_confirm_start(bool hold_required)
 {
     static bool checked;
@@ -111,6 +126,7 @@ void hal_power_confirm_start(bool hold_required)
         return;
     }
     board_backlight_off();
+    discharge_sd_nand_pins();
     gpio_output(POWER_HOLD, false);
     board_delay_ms(CUT_WAIT_MS);
     gpio_output(POWER_HOLD, true);
@@ -151,19 +167,9 @@ HalBattery hal_power_battery(void)
                         .millivolts = (uint16_t)battery_gauge_recent_millivolts(&gauge)};
 }
 
-static void drive_low(GpioPin pin)
-{
-    gpio_mux(pin, GPIO_FUNCTION_GPIO);
-    gpio_output(pin, false);
-}
-
 static void release_power_hold(void)
 {
-    if (emmc_is_sd_nand()) {
-        drive_low(DEBUG_SERIAL_OUT);
-        drive_low(DAC_RESET);
-        board_delay_us(RELEASE_SETTLE_US);
-    }
+    discharge_sd_nand_pins();
     __asm__ volatile("cpsid i" ::: "memory");
     board_start_record_power_off();
     drive_low(POWER_HOLD);

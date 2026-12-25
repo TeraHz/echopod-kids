@@ -314,6 +314,11 @@ void hal_audio_set_volume(uint8_t level)
     unlock();
 }
 
+void hal_audio_set_max_volume(uint8_t level)
+{
+    (void)level;
+}
+
 void hal_audio_set_gain(HalAudioGain gain)
 {
     lock();

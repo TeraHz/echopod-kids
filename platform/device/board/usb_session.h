@@ -31,7 +31,9 @@ typedef struct UsbShared {
     bool high_speed_failed;
     bool flash_rewritten;
     bool dac_volume_known;
+    bool dac_max_known;
     uint8_t dac_volume;
+    uint8_t dac_max_volume;
 } UsbShared;
 
 typedef struct UsbStorageOutcome {

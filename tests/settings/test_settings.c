@@ -14,8 +14,8 @@ enum {
     OPTIONS_FIELD = 20,
     V8_CHECKSUM_FIELD = 28,
     V9_CHECKSUM_FIELD = 44,
-    CURRENT_VERSION = 11,
-    CURRENT_CHECKSUM_FIELD = 46,
+    CURRENT_VERSION = 12,
+    CURRENT_CHECKSUM_FIELD = 47,
     V8_OPTION_COUNT = 8,
     NOW_PLAYING_FACE_FIELD = 41,
     NEVER_OPTION = 6
@@ -61,8 +61,9 @@ static void defaults_are_comfortable(void)
     CHECK_EQUAL(12, settings.volume);
     CHECK_EQUAL(5u * 60000u, settings_auto_off_ms(&settings));
     CHECK_EQUAL(USB_MODE_STORAGE, settings.usb_mode);
-    CHECK_EQUAL(30, settings.dac_volume);
+    CHECK_EQUAL(25, settings.dac_volume);
     CHECK_EQUAL(ORIENTATION_LANDSCAPE, settings.orientation);
+    CHECK_EQUAL(35, settings_volume_limit(&settings));
 }
 
 static void auto_off_options_are_stocks(void)
@@ -380,7 +381,8 @@ static void a_version_7_file_loads_with_the_options_off(void)
     CHECK(settings_decode(bytes, sizeof bytes, &decoded));
     CHECK_EQUAL(LANGUAGE_KOREAN, decoded.language);
     for (int option = 0; option < SETTINGS_OPTION_COUNT; option++) {
-        CHECK_EQUAL(0, decoded.options[option]);
+        uint8_t expected = option == OPTION_VOLUME_LIMIT ? VOLUME_LIMIT_DEFAULT : 0;
+        CHECK_EQUAL(expected, decoded.options[option]);
     }
 }
 
@@ -432,19 +434,20 @@ static void check_same_values(const Settings *expected, const Settings *actual)
 static void the_new_options_default_to_their_first_choice(void)
 {
     Settings settings = settings_defaults();
-    for (int option = OPTION_COVER_FLOW_COVERS; option < SETTINGS_OPTION_COUNT; option++) {
-        CHECK_EQUAL(0, settings.options[option]);
-    }
+    CHECK_EQUAL(ROCKER_SKIP_VOLUME, settings.options[OPTION_ROCKER]);
     CHECK_EQUAL(COVER_FLOW_FIVE_COVERS, settings.options[OPTION_COVER_FLOW_COVERS]);
     CHECK_EQUAL(ANIMATION_NORMAL, settings.options[OPTION_ANIMATION_SPEED]);
     CHECK_EQUAL(BLUETOOTH_LEVEL_STANDARD, settings.options[OPTION_BLUETOOTH_LEVEL]);
-    CHECK_EQUAL(USB_PROMPT_ON, settings.options[OPTION_USB_PROMPT]);
+    CHECK_EQUAL(USB_PROMPT_OFF, settings.options[OPTION_USB_PROMPT]);
+    CHECK_EQUAL(VOLUME_LIMIT_DEFAULT, settings.options[OPTION_VOLUME_LIMIT]);
+    CHECK_EQUAL(35, settings_volume_limit(&settings));
     CHECK_EQUAL(LISTEN_HISTORY_ON, settings.options[OPTION_LISTEN_HISTORY]);
     CHECK_EQUAL(2, settings_option_count(OPTION_COVER_FLOW_COVERS));
     CHECK_EQUAL(3, settings_option_count(OPTION_ANIMATION_SPEED));
     CHECK_EQUAL(2, settings_option_count(OPTION_CLOCK));
     CHECK_EQUAL(2, settings_option_count(OPTION_BLUETOOTH_LEVEL));
     CHECK_EQUAL(2, settings_option_count(OPTION_USB_PROMPT));
+    CHECK_EQUAL(8, settings_option_count(OPTION_VOLUME_LIMIT));
     CHECK_EQUAL(2, settings_option_count(OPTION_LISTEN_HISTORY));
     CHECK_EQUAL(CLOCK_OFF, settings.options[OPTION_CLOCK]);
     CHECK_EQUAL(2, settings_option_count(OPTION_PLAY_MODE_ICONS));
@@ -466,19 +469,19 @@ static void the_animation_speed_scales_animation_times(void)
     CHECK_EQUAL(70u, settings_animation_ms(NULL, 70));
 }
 
-static void a_version_11_file_is_50_bytes_with_the_checksum_at_the_end(void)
+static void a_version_12_file_is_51_bytes_with_the_checksum_at_the_end(void)
 {
     Settings settings = settings_with_every_option_at_its_top();
     uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(&settings, bytes);
-    CHECK_EQUAL(50, SETTINGS_FILE_SIZE);
+    CHECK_EQUAL(51, SETTINGS_FILE_SIZE);
     CHECK_EQUAL(CURRENT_VERSION, bytes[VERSION_FIELD]);
     CHECK_EQUAL(ANIMATION_FASTER, bytes[OPTIONS_FIELD + OPTION_ANIMATION_SPEED]);
     CHECK_EQUAL(1, bytes[OPTIONS_FIELD + OPTION_LISTEN_HISTORY]);
     CHECK_EQUAL(NP_FACE_OPTION_SLOTS - 1, bytes[NOW_PLAYING_FACE_FIELD]);
     uint32_t checksum = hash_update(HASH_START, bytes, CURRENT_CHECKSUM_FIELD);
-    CHECK_EQUAL(checksum, (uint32_t)bytes[46] | (uint32_t)bytes[47] << 8 |
-                              (uint32_t)bytes[48] << 16 | (uint32_t)bytes[49] << 24);
+    CHECK_EQUAL(checksum, (uint32_t)bytes[47] | (uint32_t)bytes[48] << 8 |
+                              (uint32_t)bytes[49] << 16 | (uint32_t)bytes[50] << 24);
     Settings decoded;
     CHECK(!settings_decode(bytes, SETTINGS_FILE_SIZE - 1, &decoded));
     CHECK(!settings_decode(bytes, SETTINGS_V8_FILE_SIZE, &decoded));
@@ -487,6 +490,42 @@ static void a_version_11_file_is_50_bytes_with_the_checksum_at_the_end(void)
     for (int option = 0; option < SETTINGS_OPTION_COUNT; option++) {
         CHECK_EQUAL(settings.options[option], decoded.options[option]);
     }
+}
+
+static void a_version_11_file_migrates_and_gets_the_default_volume_limit(void)
+{
+    Settings settings = settings_with_every_option_at_its_top();
+    settings.options[OPTION_MUSIC_MENU] = 0x5Au;
+    settings.options[OPTION_MUSIC_MENU_EXTRA] = 1;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    bytes[VERSION_FIELD] = 11;
+    put_checksum(bytes, 46);
+    Settings decoded;
+    CHECK(settings_decode(bytes, 50, &decoded));
+    check_same_values(&settings, &decoded);
+    CHECK_EQUAL(0x5Au, decoded.options[OPTION_MUSIC_MENU]);
+    CHECK_EQUAL(1, decoded.options[OPTION_MUSIC_MENU_EXTRA]);
+    CHECK_EQUAL(VOLUME_LIMIT_DEFAULT, decoded.options[OPTION_VOLUME_LIMIT]);
+    CHECK_EQUAL(35, settings_volume_limit(&decoded));
+}
+
+static void volume_limit_maps_every_step_and_guards_bounds(void)
+{
+    CHECK_EQUAL(35, settings_volume_limit(NULL));
+    Settings settings = settings_defaults();
+    for (uint8_t step = 0; step < VOLUME_LIMIT_COUNT; step++) {
+        settings.options[OPTION_VOLUME_LIMIT] = step;
+        CHECK_EQUAL(15 + step * 5, settings_volume_limit(&settings));
+    }
+    settings.options[OPTION_VOLUME_LIMIT] = VOLUME_LIMIT_COUNT;
+    CHECK_EQUAL(35, settings_volume_limit(&settings));
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    bytes[OPTIONS_FIELD + OPTION_VOLUME_LIMIT] = VOLUME_LIMIT_COUNT;
+    put_checksum(bytes, CURRENT_CHECKSUM_FIELD);
+    Settings decoded;
+    CHECK(!settings_decode(bytes, sizeof bytes, &decoded));
 }
 
 static void a_version_9_file_from_the_internal_storage_switch_shows_every_home_item(void)
@@ -524,7 +563,8 @@ static void a_version_8_file_keeps_every_value_and_gets_the_new_defaults(void)
         CHECK_EQUAL(settings.options[option], decoded.options[option]);
     }
     for (int option = V8_OPTION_COUNT; option < SETTINGS_OPTION_COUNT; option++) {
-        CHECK_EQUAL(0, decoded.options[option]);
+        uint8_t expected = option == OPTION_VOLUME_LIMIT ? VOLUME_LIMIT_DEFAULT : 0;
+        CHECK_EQUAL(expected, decoded.options[option]);
     }
     Settings from_a_longer_file;
     CHECK(settings_decode(bytes, sizeof bytes, &from_a_longer_file));
@@ -657,7 +697,9 @@ int main(void)
         TEST_CASE(the_new_options_are_saved_and_read_back),
         TEST_CASE(the_new_options_default_to_their_first_choice),
         TEST_CASE(the_animation_speed_scales_animation_times),
-        TEST_CASE(a_version_11_file_is_50_bytes_with_the_checksum_at_the_end),
+        TEST_CASE(a_version_12_file_is_51_bytes_with_the_checksum_at_the_end),
+        TEST_CASE(a_version_11_file_migrates_and_gets_the_default_volume_limit),
+        TEST_CASE(volume_limit_maps_every_step_and_guards_bounds),
         TEST_CASE(a_version_9_file_from_the_internal_storage_switch_shows_every_home_item),
         TEST_CASE(a_version_8_file_keeps_every_value_and_gets_the_new_defaults),
         TEST_CASE(a_version_8_file_is_saved_again_as_the_current_version),

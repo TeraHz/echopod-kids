@@ -91,6 +91,7 @@ typedef enum SettingOption {
     OPTION_PLAY_MODE_ICONS,
     OPTION_MUSIC_MENU,
     OPTION_MUSIC_MENU_EXTRA,
+    OPTION_VOLUME_LIMIT,
     SETTINGS_OPTION_COUNT
 } SettingOption;
 
@@ -209,6 +210,13 @@ enum {
 };
 
 enum {
+    VOLUME_LIMIT_DEFAULT = 4,
+    VOLUME_LIMIT_COUNT = 8,
+    VOLUME_LIMIT_MIN = 15,
+    VOLUME_LIMIT_STEP = 5
+};
+
+enum {
     GAIN_LEVEL_COUNT = GAIN_HIGH + 1,
     OUTPUT_JACK_COUNT = OUTPUT_BALANCED + 1,
     START_SCREEN_COUNT = START_ALL_SONGS + 1,
@@ -218,14 +226,14 @@ enum {
     SETTINGS_BRIGHTNESS_MIN = 1,
     SETTINGS_BRIGHTNESS_MAX = 10,
     SETTINGS_VOLUME_MAX = 50,
-    SETTINGS_DEFAULT_DAC_VOLUME = 30,
+    SETTINGS_DEFAULT_DAC_VOLUME = 25,
     DAC_FILTER_COUNT = 5,
     SETTINGS_BALANCE_STEPS = 25,
     SETTINGS_BALANCE_CENTER = 12,
     SCREEN_TIMEOUT_OPTION_COUNT = 7,
     SLEEP_TIMER_OPTION_COUNT = 7,
     AUTO_OFF_OPTION_COUNT = 4,
-    SETTINGS_FILE_SIZE = 50,
+    SETTINGS_FILE_SIZE = 51,
     SETTINGS_V8_FILE_SIZE = 32
 };
 
@@ -249,6 +257,7 @@ typedef struct Settings {
 } Settings;
 
 Settings settings_defaults(void);
+uint8_t settings_volume_limit(const Settings *settings);
 uint32_t settings_timeout_option_seconds(int option);
 uint32_t settings_sleep_option_minutes(int option);
 uint32_t settings_screen_timeout_ms(const Settings *settings);

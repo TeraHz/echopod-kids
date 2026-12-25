@@ -75,8 +75,8 @@ static uint32_t put_section(uint8_t *section, LetteredSpoil spoil)
     static const uint8_t SOLID[] = {4, 4, 0, 12, 6};
     static const uint8_t SMALL[] = {2, 2, 0, 6, 3};
     bool reversed = spoil == LETTERED_OUT_OF_ORDER;
-    put_glyph(section, SOLID, reversed ? 'Z' : 'M', 0);
-    put_glyph(section + LETTERED_RECORD, SMALL, reversed ? 'M' : 'Z', 8);
+    put_glyph(section, SOLID, reversed ? 'Z' : 'A', 0);
+    put_glyph(section + LETTERED_RECORD, SMALL, reversed ? 'A' : 'Z', 8);
     memset(section + LETTERED_GLYPHS * LETTERED_RECORD, 0xFF, LETTERED_BITMAP);
     uint32_t check = hash_update(HASH_START, section, LETTERED_SECTION);
     section[LETTERED_SECTION - 1] ^= spoil == LETTERED_DAMAGED ? 0x0F : 0;

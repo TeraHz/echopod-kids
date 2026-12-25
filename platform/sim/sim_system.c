@@ -68,6 +68,11 @@ void hal_system_set_dac_volume(uint8_t level)
     (void)level;
 }
 
+void hal_system_set_dac_max_volume(uint8_t level)
+{
+    (void)level;
+}
+
 void hal_system_set_usb_mode(HalUsbMode mode)
 {
     (void)mode;
@@ -106,14 +111,14 @@ HalHighRamTest hal_system_high_ram_test(void)
 
 void *hal_system_borrow_scratch(uint32_t *size)
 {
-    static uint8_t scratch[384 * 1024];
+    _Alignas(void *) static uint8_t scratch[384 * 1024];
     *size = sizeof scratch;
     return scratch;
 }
 
 void *hal_system_theme_memory(uint32_t *size)
 {
-    static uint32_t memory[SIM_THEME_MEMORY_WORDS];
+    _Alignas(void *) static uint32_t memory[SIM_THEME_MEMORY_WORDS];
     *size = sizeof memory;
     return memory;
 }
@@ -135,7 +140,7 @@ bool hal_system_builtin_theme_read(uint32_t theme, uint32_t offset, void *target
 
 void *hal_system_theme_assets(uint32_t *size)
 {
-    static uint32_t memory[HAL_THEME_ASSET_BYTES / sizeof(uint32_t)];
+    _Alignas(void *) static uint32_t memory[HAL_THEME_ASSET_BYTES / sizeof(uint32_t)];
     *size = sizeof memory;
     return memory;
 }
@@ -147,7 +152,7 @@ uint32_t hal_system_theme_asset_wipes(void)
 
 void *hal_system_scene_memory(uint32_t *size)
 {
-    static uint32_t memory[SIM_SCENE_MEMORY_WORDS];
+    _Alignas(void *) static uint32_t memory[SIM_SCENE_MEMORY_WORDS];
     *size = sizeof memory;
     return memory;
 }

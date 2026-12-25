@@ -8,7 +8,8 @@ enum {
     FLAC_MAX_BLOCK = 16384,
     FLAC_SUBSET_BLOCK = 4608,
     FLAC_MAX_BITS = 24,
-    FLAC_BUFFER_BYTES = 4096
+    FLAC_BUFFER_BYTES = 4096,
+    FLAC_RESYNC_MAX_BYTES = 128 * 1024
 };
 
 typedef enum FlacResult {
@@ -84,6 +85,8 @@ void flac_start(FlacDecoder *decoder, FlacInput input, FlacInfo info);
 uint32_t flac_position(const FlacDecoder *decoder);
 void flac_rewind(FlacDecoder *decoder, uint32_t position);
 FlacResult flac_decode_frame(FlacDecoder *decoder);
+bool flac_resync(FlacDecoder *decoder, uint32_t from_offset, uint32_t max_scan,
+                 uint32_t *scanned_to);
 FlacResult flac_seek(FlacDecoder *decoder, uint32_t sample);
 const int32_t *flac_channel(const FlacDecoder *decoder, int channel);
 void flac_set_lpc_hook(FlacDecoder *decoder, FlacLpcHook hook);

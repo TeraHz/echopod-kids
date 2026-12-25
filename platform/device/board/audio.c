@@ -113,7 +113,6 @@ static uint32_t stopped_since_ms;
 static bool tone_active;
 static char last_path[AUDIO_ENGINE_PATH_CAPACITY];
 static uint8_t volume_level;
-static uint8_t stream_hardware_value;
 static void (*stream_service)(void);
 static bool volume_set;
 static bool bluetooth_louder;
@@ -799,16 +798,27 @@ static DacCurve output_curve(void)
                                                        : DAC_CURVE_SINGLE_ENDED;
 }
 
+static uint8_t max_volume_level;
+static bool max_volume_set;
+
+static uint8_t max_volume_ceiling(DacCurve curve)
+{
+    uint8_t limit = max_volume_set ? max_volume_level : HAL_AUDIO_VOLUME_MAX;
+    return dac_volume_value(limit, curve);
+}
+
 static uint8_t hardware_volume_value(void)
 {
+    DacCurve curve = output_curve();
+    uint8_t ceiling = max_volume_ceiling(curve);
     if (stream_service != NULL) {
-        return stream_hardware_value;
+        return ceiling;
     }
     int gain = replay_mode == HAL_REPLAY_GAIN_OFF                           ? 0
                : replay_mode == HAL_REPLAY_GAIN_ALBUM && replay_album_known ? replay_album
                                                                             : replay_track;
-    DacCurve curve = output_curve();
-    return dac_volume_with_gain(dac_volume_value(volume_level, curve), gain, curve);
+    uint8_t gained = dac_volume_with_gain(dac_volume_value(volume_level, curve), gain, curve);
+    return gained < ceiling ? ceiling : gained;
 }
 
 static void apply_volume(void)
@@ -818,10 +828,22 @@ static void apply_volume(void)
     }
 }
 
+void board_audio_follow_route(void)
+{
+    apply_volume();
+}
+
 void hal_audio_set_volume(uint8_t level)
 {
     volume_level = level;
     volume_set = true;
+    apply_volume();
+}
+
+void hal_audio_set_max_volume(uint8_t level)
+{
+    max_volume_level = level <= HAL_AUDIO_VOLUME_MAX ? level : HAL_AUDIO_VOLUME_MAX;
+    max_volume_set = true;
     apply_volume();
 }
 
@@ -1173,11 +1195,13 @@ uint8_t board_audio_volume_level(void)
 
 uint8_t board_audio_stream_attenuation(void)
 {
-    uint8_t value = dac_volume_value(volume_level, output_curve());
+    DacCurve curve = output_curve();
+    uint8_t value = dac_volume_value(volume_level, curve);
     if (value == DAC_VOLUME_MUTED) {
         return DAC_VOLUME_MUTED;
     }
-    return value > stream_hardware_value ? (uint8_t)(value - stream_hardware_value) : 0;
+    uint8_t ceiling = max_volume_ceiling(curve);
+    return value > ceiling ? (uint8_t)(value - ceiling) : 0;
 }
 
 static void clear_ring(void)
@@ -1192,8 +1216,8 @@ bool board_audio_stream_open(uint32_t rate, void (*service)(void))
     ensure_engine();
     ensure_audio_clock();
     board_audio_shut_down();
+    board_bluetooth_unroute();
     clear_ring();
-    stream_hardware_value = dac_volume_value(HAL_AUDIO_VOLUME_MAX, output_curve());
     stream_service = service;
     dac_path_set_fades(false);
     apply_volume();

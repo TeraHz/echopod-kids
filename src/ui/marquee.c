@@ -3,7 +3,12 @@
 #include <stdbool.h>
 
 enum {
-    MILLISECONDS_PER_SECOND = 1000
+    MILLISECONDS_PER_SECOND = 1000,
+    LYRIC_LEAD_MAX_MS = 280,
+    LYRIC_TAIL_MAX_MS = 520,
+    LYRIC_MAX_OVERFLOW_PX = 4096,
+    LYRIC_MIN_SPEED_PX_PER_S = 45,
+    LYRIC_MIN_FRAME_MS = 14
 };
 
 static uint32_t frame_wait_ms;
@@ -56,6 +61,37 @@ int marquee_offset(MarqueeTiming timing, int text_width, int view_width, uint32_
     }
     marquee_frame_request(marquee_wait_ms(timing, text_width, view_width, elapsed_ms));
     return (int)pixels_after(timing, elapsed_ms % cycle_ms(timing, text_width));
+}
+
+int marquee_lyric_offset(int text_width, int view_width, uint32_t elapsed_ms, uint32_t span_ms)
+{
+    int raw_overflow = text_width - view_width;
+    if (raw_overflow <= 0 || span_ms == 0) {
+        return 0;
+    }
+    uint32_t overflow = raw_overflow > LYRIC_MAX_OVERFLOW_PX ? (uint32_t)LYRIC_MAX_OVERFLOW_PX
+                                                             : (uint32_t)raw_overflow;
+    uint32_t lead = span_ms / 5 < LYRIC_LEAD_MAX_MS ? span_ms / 5 : LYRIC_LEAD_MAX_MS;
+    uint32_t tail = span_ms / 4 < LYRIC_TAIL_MAX_MS ? span_ms / 4 : LYRIC_TAIL_MAX_MS;
+    uint32_t window = span_ms - lead - tail;
+    uint32_t natural = overflow * MILLISECONDS_PER_SECOND / LYRIC_MIN_SPEED_PX_PER_S;
+    uint32_t travel = window < natural ? window : natural;
+    if (travel == 0) {
+        return (int)overflow;
+    }
+    if (elapsed_ms < lead) {
+        marquee_frame_request(lead - elapsed_ms);
+        return 0;
+    }
+    uint32_t active = elapsed_ms - lead;
+    if (active >= travel) {
+        return (int)overflow;
+    }
+    uint32_t offset = active * overflow / travel;
+    uint32_t next_ms = ((offset + 1) * travel + overflow - 1) / overflow;
+    uint32_t wait = next_ms > active ? next_ms - active : 1;
+    marquee_frame_request(wait < LYRIC_MIN_FRAME_MS ? LYRIC_MIN_FRAME_MS : wait);
+    return (int)offset;
 }
 
 void marquee_frame_pace(uint32_t wait_ms)

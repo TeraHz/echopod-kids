@@ -55,6 +55,7 @@ uint32_t wall_clock_seconds_of(const WallCivil *civil)
 
 void wall_clock_civil_of(uint32_t seconds, WallCivil *civil)
 {
+    *civil = (WallCivil){0};
     civil_from_days(seconds / SECONDS_PER_DAY, civil);
     uint32_t clock = seconds % SECONDS_PER_DAY;
     civil->hour = (uint8_t)(clock / SECONDS_PER_HOUR);

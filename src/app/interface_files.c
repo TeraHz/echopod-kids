@@ -1,9 +1,10 @@
+#include "core/resident.h"
 #include "engine/card_files.h"
 #include "theme_store.h"
 
 const char THEME_STORE_PATH[] = "/.echo/theme.bin";
 
-const CardFile INTERFACE_CARD_FILES[] = {
+ECHO_RESIDENT const CardFile INTERFACE_CARD_FILES[] = {
     {THEME_STORE_PATH, CARD_FILE_SMALL_BYTES},
 };
 

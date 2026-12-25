@@ -54,6 +54,7 @@ typedef struct Player {
     RepeatMode repeat;
     ShuffleMode shuffle;
     uint8_t volume;
+    uint8_t max_volume;
     PlayerState state;
     bool has_track;
     bool loaded;
@@ -88,6 +89,7 @@ void player_toggle_pause(Player *player);
 void player_skip(Player *player, int direction);
 void player_seek(Player *player, uint32_t position_ms);
 void player_change_volume(Player *player, int delta);
+void player_set_max_volume(Player *player, uint8_t max_volume);
 void player_set_shuffle(Player *player, ShuffleMode shuffle, uint32_t seed);
 void player_set_repeat(Player *player, RepeatMode repeat);
 PlayerUpNextResult player_play_next(Player *player, uint16_t track);

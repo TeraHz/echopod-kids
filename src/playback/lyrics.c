@@ -312,6 +312,19 @@ int lyrics_current(const Lyrics *lyrics, uint32_t position_ms, uint32_t duration
     return found;
 }
 
+uint32_t lyrics_span_ms(const Lyrics *lyrics, int index, uint32_t duration_ms)
+{
+    if (index < 0 || index >= lyrics->count) {
+        return 0;
+    }
+    if (!lyrics->synced) {
+        return duration_ms > 0 ? duration_ms / lyrics->count : 0;
+    }
+    uint32_t start_ms = lyrics->lines[index].time_ms;
+    uint32_t end_ms = index + 1 < lyrics->count ? lyrics->lines[index + 1].time_ms : duration_ms;
+    return end_ms > start_ms ? end_ms - start_ms : 3000;
+}
+
 const char *lyrics_line(const Lyrics *lyrics, int index)
 {
     return index >= 0 && index < lyrics->count ? lyrics->text + lyrics->lines[index].text : "";
